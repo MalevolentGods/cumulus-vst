@@ -1,0 +1,129 @@
+{
+  "sha256": "0971cffd8412085f3017252a555466e5a03bdc95752a773dfb766f62fc266bb4",
+  "syllables": [
+    {
+      "word": "me",
+      "start_s": 0.0,
+      "end_s": 0.41,
+      "fundamental_hz": 165
+    },
+    {
+      "word": "you",
+      "start_s": 0.5,
+      "end_s": 0.9099999999999999,
+      "fundamental_hz": 220
+    },
+    {
+      "word": "me",
+      "start_s": 1.0,
+      "end_s": 1.41,
+      "fundamental_hz": 165
+    },
+    {
+      "word": "you",
+      "start_s": 1.5,
+      "end_s": 1.91,
+      "fundamental_hz": 220
+    },
+    {
+      "word": "me",
+      "start_s": 2.0,
+      "end_s": 2.41,
+      "fundamental_hz": 165
+    },
+    {
+      "word": "you",
+      "start_s": 2.5,
+      "end_s": 2.91,
+      "fundamental_hz": 220
+    },
+    {
+      "word": "me",
+      "start_s": 3.0,
+      "end_s": 3.41,
+      "fundamental_hz": 165
+    },
+    {
+      "word": "you",
+      "start_s": 3.5,
+      "end_s": 3.91,
+      "fundamental_hz": 220
+    },
+    {
+      "word": "la",
+      "start_s": 4.0,
+      "end_s": 4.32,
+      "fundamental_hz": 220
+    },
+    {
+      "word": "lu",
+      "start_s": 4.375,
+      "end_s": 4.575,
+      "fundamental_hz": 247
+    },
+    {
+      "word": "la",
+      "start_s": 4.625,
+      "end_s": 4.935,
+      "fundamental_hz": 294
+    },
+    {
+      "word": "la",
+      "start_s": 5.0,
+      "end_s": 5.32,
+      "fundamental_hz": 330
+    },
+    {
+      "word": "lu",
+      "start_s": 5.375,
+      "end_s": 5.575,
+      "fundamental_hz": 294
+    },
+    {
+      "word": "la",
+      "start_s": 5.625,
+      "end_s": 5.935,
+      "fundamental_hz": 220
+    },
+    {
+      "word": "lu",
+      "start_s": 6.0,
+      "end_s": 6.32,
+      "fundamental_hz": 196
+    },
+    {
+      "word": "la",
+      "start_s": 6.375,
+      "end_s": 6.575,
+      "fundamental_hz": 220
+    },
+    {
+      "word": "lu",
+      "start_s": 6.625,
+      "end_s": 6.935,
+      "fundamental_hz": 247
+    },
+    {
+      "word": "la",
+      "start_s": 7.0,
+      "end_s": 7.32,
+      "fundamental_hz": 294
+    },
+    {
+      "word": "la",
+      "start_s": 7.375,
+      "end_s": 7.575,
+      "fundamental_hz": 247
+    },
+    {
+      "word": "lu",
+      "start_s": 7.625,
+      "end_s": 7.935,
+      "fundamental_hz": 220
+    }
+  ],
+  "source": "generate.py vocal() harmonic synthesis",
+  "rights": "Original synthetic test audio dedicated to the public domain (CC0-1.0). No samples.",
+  "channels": "mono, dry",
+  "sample_rate": 32000
+}

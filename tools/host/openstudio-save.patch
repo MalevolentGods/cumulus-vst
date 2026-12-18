@@ -1,0 +1,819 @@
+diff --git a/Source/AudioEngine.cpp b/Source/AudioEngine.cpp
+index e51783e..8dabc50 100644
+--- a/Source/AudioEngine.cpp
++++ b/Source/AudioEngine.cpp
+@@ -74,6 +74,8 @@
+  #include <avrt.h>
+ #endif
+ 
++namespace juce { bool openStudioVST3OwnsSnapshotLock(AudioProcessor&); }
++
+ namespace
+ {
+ void publishCallbackDiagnosticsAvailability(juce::DynamicObject& object)
+@@ -3431,6 +3433,16 @@ AudioEngine::AudioEngine(DeviceStartup startup)
+     // that all members above are valid when audioDeviceAboutToStart() fires.
+     if (startup == DeviceStartup::openHardware)
+     {
++#if OPENSTUDIO_ENABLE_CALLBACK_DIAGNOSTICS
++        serialTracePath = juce::SystemStats::getEnvironmentVariable("OPENSTUDIO_SERIAL_TRACK_TRACE", {});
++        if (serialTracePath.isNotEmpty())
++        {
++            // Three calls per 64-frame period at 96 kHz for 30 min plus pre-roll.
++            serialTrace.resize(8200000);
++            for (size_t i = 0; i < serialTrace.size(); i += 128)
++                serialTrace[i].callback = 1; // Touch backing pages before playback.
++        }
++#endif
+         loadDeviceSettings();
+         registerHardwareAudioCallback();
+     }
+@@ -3469,6 +3481,23 @@ AudioEngine::~AudioEngine()
+     deviceManager.removeAudioCallback (this);
+     drainRealtimeTrackExecution();
+     realtimeTrackExecutor.stop();
++#if OPENSTUDIO_ENABLE_CALLBACK_DIAGNOSTICS
++    if (!serialTrace.empty())
++    {
++        const auto total = serialCalls.load(std::memory_order_relaxed);
++        const auto count = std::min<uint64>(total, serialTrace.size());
++        const juce::File file(serialTracePath);
++        if (!file.exists())
++        {
++            juce::FileOutputStream out(file);
++            out.write("OSTRK001", 8);
++            out.writeInt64(juce::Time::getHighResolutionTicksPerSecond());
++            out.writeInt64(static_cast<juce::int64>(count));
++            out.writeInt64(static_cast<juce::int64>(total - count));
++            out.write(serialTrace.data(), static_cast<size_t>(count) * sizeof(SerialTrackCall));
++        }
++    }
++#endif
+     realtimeTrackSnapshotForAudio.store(
+         nullptr, std::memory_order_seq_cst);
+     realtimeMasterFXSnapshotForAudio.store(
+@@ -3523,6 +3552,12 @@ juce::String AudioEngine::serialiseProcessorStateToBase64(juce::AudioProcessor*
+         // must not hold the playback callback lock during save/autosave.
+         reverb->getStateInformation(stateData);
+     }
++    // The patched VST3 wrapper locks only while taking the snapshot.
++    // An outer recursive lock here would extend across XML serialization.
++    else if (juce::openStudioVST3OwnsSnapshotLock(*processor))
++    {
++        processor->getStateInformation(stateData);
++    }
+     else
+     {
+         const juce::ScopedLock processorLock(processor->getCallbackLock());
+@@ -4916,6 +4951,13 @@ juce::var AudioEngine::getRealtimeTrackExecutionDiagnostics() const
+     auto result = realtimeTrackExecutor.getDiagnosticState();
+     if (auto* object = result.getDynamicObject())
+     {
++#if OPENSTUDIO_ENABLE_CALLBACK_DIAGNOSTICS
++        if (!serialTrace.empty())
++        {
++            object->setProperty("serialPlaybackCalls", static_cast<juce::int64>(serialCalls.load()));
++            object->setProperty("serialPlaybackDeadlineMisses", static_cast<juce::int64>(serialMisses.load()));
++        }
++#endif
+         object->setProperty("parallelTrackBlocks", static_cast<juce::int64>(parallelTrackBlocks.load()));
+         object->setProperty("rejectedTrackJobs", static_cast<juce::int64>(parallelTrackRejectedJobs.load()));
+         object->setProperty("quarantinedBlocks", static_cast<juce::int64>(parallelQuarantinedBlocks.load()));
+@@ -6482,7 +6524,8 @@ void AudioEngine::audioDeviceIOCallbackWithContext (const float* const* inputCha
+ #if OPENSTUDIO_ENABLE_CALLBACK_DIAGNOSTICS
+     const auto traceOptions = realtimeCallbackTrace.getOptions();
+     const bool tracingCallback = (traceOptions & RealtimeCallbackTrace::enabledFlag) != 0;
+-    const auto callbackEntryTicks = tracingCallback ? juce::Time::getHighResolutionTicks() : 0;
++    const auto callbackEntryTicks = (tracingCallback || !serialTrace.empty())
++        ? juce::Time::getHighResolutionTicks() : 0;
+ #endif
+     const double callbackStartWallTimeMs = juce::Time::getMillisecondCounterHiRes();
+ #if JUCE_WINDOWS
+@@ -6527,6 +6570,25 @@ void AudioEngine::audioDeviceIOCallbackWithContext (const float* const* inputCha
+                / currentSampleRate)
+                   * 1000.0
+             : 0.0;
++#if !OPENSTUDIO_ENABLE_CALLBACK_DIAGNOSTICS
++    if (callbackPlaying)
++    {
++        if (firstPlaying.load() == 0)
++        {
++            firstPlaying.store(callbackCounter);
++            playingFrames = numSamples;
++            playingRate = currentSampleRate;
++        }
++        if (playingFrames != numSamples || playingRate != currentSampleRate || callbackBlockDurationMs <= 0)
++            ++invalidPlaying;
++        if (priorPlayingMs > 0 && callbackStartWallTimeMs - priorPlayingMs >
++            juce::jmax(2.0 * callbackBlockDurationMs, callbackBlockDurationMs + 0.75))
++            ++playingGaps;
++        priorPlayingMs = callbackStartWallTimeMs;
++        lastPlaying.store(callbackCounter);
++    }
++    double serialStartMs = 0, serialEndMs = 0;
++#endif
+ #if OPENSTUDIO_ENABLE_CALLBACK_DIAGNOSTICS
+     std::optional<RealtimeCallbackTraceEvent> pairedTrace;
+     if (tracingCallback)
+@@ -6604,8 +6666,12 @@ void AudioEngine::audioDeviceIOCallbackWithContext (const float* const* inputCha
+         if (std::isfinite(arrivalGapMs)
+             && arrivalGapMs > arrivalGapThresholdMs)
+         {
+-            audioCallbackArrivalGapCount.fetch_add(
+-                1, std::memory_order_relaxed);
++            const auto i = audioCallbackArrivalGapCount.load(std::memory_order_relaxed);
++            if (i < arrivalEvents.size())
++                arrivalEvents[i] = { callbackCounter, arrivalGapMs,
++                                     lastAudioCallbackProcessMs.load(std::memory_order_relaxed),
++                                     callbackStartWallTimeMs };
++            audioCallbackArrivalGapCount.fetch_add(1, std::memory_order_release);
+             lastAudioCallbackArrivalGapCounter.store(
+                 callbackCounter, std::memory_order_relaxed);
+             lastAudioCallbackArrivalGapMs.store(
+@@ -6915,6 +6981,7 @@ void AudioEngine::audioDeviceIOCallbackWithContext (const float* const* inputCha
+ 
+         const bool hasActiveARA = track->hasActiveARA();
+ #if OPENSTUDIO_ENABLE_CALLBACK_DIAGNOSTICS
++        track->diagnosticCallback.store(callbackCounter, std::memory_order_relaxed);
+         if (hasActiveARA)
+         {
+             anyActiveARAInCallback = true;
+@@ -7269,6 +7336,53 @@ void AudioEngine::audioDeviceIOCallbackWithContext (const float* const* inputCha
+         }
+     };
+ 
++    const auto processSerial = [&](const RealtimeTrackEntry& entry, RealtimeTrackWork& work)
++    {
++        entry.processor->setSidechainBuffers(&entry.sidechainRoutes);
++#if OPENSTUDIO_ENABLE_CALLBACK_DIAGNOSTICS
++        const bool measure = callbackPlaying && !serialTrace.empty();
++        const auto begin = measure ? juce::Time::getHighResolutionTicks() : 0;
++#else
++        const double startMs = callbackPlaying ? juce::Time::getMillisecondCounterHiRes() : 0;
++#endif
++        work.processed = entry.processor->tryProcessBlock(work.buffer, work.midi);
++#if OPENSTUDIO_ENABLE_CALLBACK_DIAGNOSTICS
++        if (measure)
++        {
++            const auto end = juce::Time::getHighResolutionTicks() - callbackEntryTicks;
++            const auto index = serialCalls.load(std::memory_order_relaxed);
++            if (index < serialTrace.size())
++            {
++                const bool valid = work.processed && begin >= callbackEntryTicks
++                    && end > begin - callbackEntryTicks && end <= std::numeric_limits<std::uint32_t>::max();
++                serialTrace[index] = { callbackCounter, entry.playbackContinuityKey,
++                    static_cast<std::uint32_t>(begin - callbackEntryTicks), static_cast<std::uint32_t>(end),
++                    valid ? static_cast<std::uint32_t>(work.buffer.getNumSamples()) : 0u,
++                    static_cast<std::uint32_t>(currentSampleRate) };
++            }
++            if (static_cast<double>(end) * currentSampleRate >
++                static_cast<double>(numSamples) * static_cast<double>(juce::Time::getHighResolutionTicksPerSecond()))
++                serialMisses.fetch_add(1, std::memory_order_relaxed);
++            serialCalls.store(index + 1, std::memory_order_relaxed);
++        }
++#else
++        if (callbackPlaying)
++        {
++            serialEndMs = juce::Time::getMillisecondCounterHiRes();
++            if (serialStartMs == 0) serialStartMs = startMs;
++            const auto us = (serialEndMs - startMs) * 1000.0;
++            auto& track = *entry.processor;
++            if (!work.processed || work.buffer.getNumSamples() != numSamples || us <= 0
++                || track.lastPlaybackBlock.exchange(callbackCounter) == callbackCounter)
++                ++invalidPlaying;
++            ++track.playbackBlocks;
++            if (us > track.peakPlaybackUs.load()) track.peakPlaybackUs.store(us);
++            if (us > callbackBlockDurationMs * 200.0) ++track.overBudgetBlocks;
++        }
++#endif
++        entry.processor->setSidechainBuffers(nullptr);
++    };
++
+     // A worker which exceeded its collection deadline still owns its buffers
+     // and processor. Never touch a queued lane's block state until the entire
+     // batch retires, including lanes already completed in that same batch.
+@@ -7303,9 +7417,7 @@ void AudioEngine::audioDeviceIOCallbackWithContext (const float* const* inputCha
+             auto& work = *entry.work;
+             work.prepared = prepareTrack(entry, work);
+             if (!work.prepared) continue;
+-            entry.processor->setSidechainBuffers(&entry.sidechainRoutes);
+-            work.processed = entry.processor->tryProcessBlock(work.buffer, work.midi);
+-            entry.processor->setSidechainBuffers(nullptr);
++            processSerial(entry, work);
+             if (work.processed) reduceTrack(entry, work);
+             else entry.processor->resetRMS();
+         }
+@@ -7396,9 +7508,7 @@ void AudioEngine::audioDeviceIOCallbackWithContext (const float* const* inputCha
+             {
+                 work.prepared = prepareTrack(entry, work);
+                 if (!work.prepared) continue;
+-                entry.processor->setSidechainBuffers(&entry.sidechainRoutes);
+-                work.processed = entry.processor->tryProcessBlock(work.buffer, work.midi);
+-                entry.processor->setSidechainBuffers(nullptr);
++                processSerial(entry, work);
+             }
+             if (work.processed) reduceTrack(entry, work);
+             else entry.processor->resetRMS();
+@@ -7755,6 +7865,18 @@ void AudioEngine::audioDeviceIOCallbackWithContext (const float* const* inputCha
+                 std::memory_order_relaxed),
+             std::memory_order_relaxed);
+     }
++#else
++    if (callbackPlaying)
++    {
++        const double serialUs = (serialEndMs - serialStartMs) * 1000.0;
++        if (serialUs > peakSerialUs.load()) peakSerialUs.store(serialUs);
++        if (serialUs > callbackBlockDurationMs * 400.0) ++serialOverBudget;
++        const auto us = (juce::Time::getMillisecondCounterHiRes() - callbackStartWallTimeMs) * 1000.0;
++        if (us <= 0) ++invalidPlaying;
++        if (us > peakPlayingUs.load()) peakPlayingUs.store(us);
++        if (us > callbackBlockDurationMs * 1000.0) ++latePlaying;
++        ++completedPlaying;
++    }
+ #endif
+ 
+ }
+@@ -72896,6 +73018,38 @@ juce::var AudioEngine::getRealtimeAudioTelemetry() const
+         "pitchRouteCorrectedSourceActive",
+         pitchRouting.correctedSourceActive);
+ 
++#if !OPENSTUDIO_ENABLE_CALLBACK_DIAGNOSTICS
++    // Publish lifetime playback health only after transport stops. Avoid
++    // enumerating the project during playback or invoking the debug endpoint.
++    if (!isPlaying.load() && firstPlaying.load() != 0)
++    {
++        auto* health = new juce::DynamicObject();
++        root->setProperty("playbackHealth", juce::var(health));
++        health->setProperty("first", static_cast<juce::int64>(firstPlaying.load()));
++        health->setProperty("last", static_cast<juce::int64>(lastPlaying.load()));
++        health->setProperty("calls", static_cast<juce::int64>(completedPlaying.load()));
++        health->setProperty("misses", static_cast<juce::int64>(latePlaying.load()));
++        health->setProperty("gaps", static_cast<juce::int64>(playingGaps.load()));
++        health->setProperty("invalid", static_cast<juce::int64>(invalidPlaying.load()));
++        health->setProperty("maxUs", peakPlayingUs.load());
++        health->setProperty("serialMaxUs", peakSerialUs.load());
++        health->setProperty("serialOverBudget", static_cast<juce::int64>(serialOverBudget.load()));
++        juce::Array<juce::var> rows;
++        for (const auto& [id, track] : trackMap)
++        {
++            if (track == nullptr) continue;
++            auto* row = new juce::DynamicObject();
++            rows.add(juce::var(row));
++            row->setProperty("trackId", id);
++            row->setProperty("trackFXCount", track->getNumTrackFX());
++            row->setProperty("pluginBusySkipCount", track->getPluginBusySkipCount());
++            row->setProperty("calls", static_cast<juce::int64>(track->playbackBlocks.load()));
++            row->setProperty("overBudget", static_cast<juce::int64>(track->overBudgetBlocks.load()));
++            row->setProperty("maxUs", track->peakPlaybackUs.load());
++        }
++        health->setProperty("tracks", rows);
++    }
++#endif
+     // Compatibility defaults for consumers typed against AudioDebugSnapshot.
+     // Clip/track enumeration belongs to the explicit full diagnostic endpoint.
+     root->setProperty("playbackClipCount", 0);
+@@ -72923,7 +73077,29 @@ juce::var AudioEngine::getAudioDebugSnapshot() const
+         trackObj->setProperty("clipCount", playbackEngine.getNumClipsForTrack(trackId));
+         if (track != nullptr)
+         {
++#if OPENSTUDIO_ENABLE_CALLBACK_DIAGNOSTICS
++            if (!serialTrace.empty())
++                trackObj->setProperty("serialTrackKey", juce::String(PlaybackEngine::prepareTrackContinuityKey(trackId)));
++            const int busyCount = track->pluginBusySkipCount.load(std::memory_order_acquire);
++            const int resetCount = track->tailResetCount.load(std::memory_order_acquire);
++            juce::Array<juce::var> busy, resets;
++            for (int i = 0; i < busyCount && i < static_cast<int>(track->busyEvents.size()); ++i)
++            {
++                const auto& event = track->busyEvents[static_cast<size_t>(i)];
++                auto* obj = new juce::DynamicObject();
++                obj->setProperty("callback", static_cast<int64>(event.callback));
++                obj->setProperty("tailReset", event.tailReset);
++                busy.add(juce::var(obj));
++            }
++            for (int i = 0; i < resetCount && i < static_cast<int>(track->tailResetEvents.size()); ++i)
++                resets.add(static_cast<int64>(track->tailResetEvents[static_cast<size_t>(i)]));
++            trackObj->setProperty("pluginBusySkipCount", busyCount);
++            trackObj->setProperty("busyEvents", busy);
++            trackObj->setProperty("tailResetCount", resetCount);
++            trackObj->setProperty("tailResetEvents", resets);
++#else
+             trackObj->setProperty("pluginBusySkipCount", track->getPluginBusySkipCount());
++#endif
+             trackObj->setProperty("midiOverflowCount", track->getMidiOverflowCount());
+             trackObj->setProperty("lastBuiltMidiEventCount", track->getLastBuiltMidiEventCount());
+             trackObj->setProperty("maxBuiltMidiEventCount", track->getMaxBuiltMidiEventCount());
+@@ -73401,11 +73577,20 @@ juce::var AudioEngine::getAudioDebugSnapshot() const
+         static_cast<int64>(
+             oversizedAudioCallbackCount.load(
+                 std::memory_order_relaxed)));
+-    root->setProperty(
+-        "audioCallbackArrivalGapCount",
+-        static_cast<int64>(
+-            audioCallbackArrivalGapCount.load(
+-                std::memory_order_relaxed)));
++    const auto arrivals = audioCallbackArrivalGapCount.load(std::memory_order_acquire);
++    juce::Array<juce::var> gaps;
++    for (size_t i = 0; i < arrivals && i < arrivalEvents.size(); ++i)
++    {
++        const auto& event = arrivalEvents[i];
++        auto* obj = new juce::DynamicObject();
++        obj->setProperty("callback", static_cast<int64>(event.callback));
++        obj->setProperty("gapMs", event.gapMs);
++        obj->setProperty("previousProcessMs", event.previousProcessMs);
++        obj->setProperty("entryMs", event.entryMs);
++        gaps.add(juce::var(obj));
++    }
++    root->setProperty("arrivalEvents", gaps);
++    root->setProperty("audioCallbackArrivalGapCount", static_cast<int64>(arrivals));
+     root->setProperty(
+         "lastAudioCallbackArrivalGapCounter",
+         static_cast<int64>(
+@@ -73737,6 +73922,33 @@ juce::String AudioEngine::renderMetronomeToFile(double startTime, double endTime
+ //==============================================================================
+ // Plugin State Serialization (F2 - Project Save/Load)
+ 
++// Only for control requests with a pinned track FX and no graph/processor lock.
++// The transport cursor advances after processing. Yield to the current block
++// before taking the short VST3 state lock. A seek, stop or late callback may
++// defeat this scheduling hint, so the lock is still required for correctness.
++void AudioEngine::alignTrackStateAccess(juce::AudioProcessor& processor) const
++{
++    if (!isPlaying.load(std::memory_order_acquire)
++        || isRendering.load(std::memory_order_acquire)
++        || !juce::openStudioVST3OwnsSnapshotLock(processor))
++        return;
++
++    const auto period = lastAudioBlockDurationMs.load(std::memory_order_acquire);
++    const auto now = juce::Time::getMillisecondCounterHiRes();
++    const auto age = now - lastAudioBlockWallTimeMs.load(std::memory_order_acquire);
++    // Avoid waiting on an idle device or across large buffers. Bound the
++    // extra control-thread work even if the device shuts down mid-save.
++    if (period <= 0.0 || age > 2.0 * period || period - age > 1.0)
++        return;
++
++    const auto position = currentSamplePosition.load(std::memory_order_acquire);
++    const auto deadline = now + juce::jmin(2.0, 2.0 * period);
++    while (currentSamplePosition.load(std::memory_order_acquire) == position
++           && isPlaying.load(std::memory_order_acquire)
++           && juce::Time::getMillisecondCounterHiRes() < deadline)
++        std::this_thread::yield();
++}
++
+ juce::String AudioEngine::getPluginState(const juce::String& trackId, int fxIndex, bool isInputFX)
+ {
+     if (!clearAutomationPreviews()) return {};
+@@ -73778,6 +73990,7 @@ juce::String AudioEngine::getPluginState(const juce::String& trackId, int fxInde
+     // happens after releasing it, so a project save cannot stall the complete
+     // audio graph. serialiseProcessorStateToBase64() also has a callback-lock-
+     // free NAM Rack path.
++    alignTrackStateAccess(*processorOwner);
+     return serialiseProcessorStateToBase64(
+         processorOwner.get());
+ }
+@@ -73824,6 +74037,7 @@ bool AudioEngine::setPluginState(
+     }
+     else
+     {
++        alignTrackStateAccess(*processor);
+         std::shared_ptr<void> publicationLease;
+         if (publicationLeaseFactory)
+         {
+diff --git a/Source/AudioEngine.h b/Source/AudioEngine.h
+index 1f957db..4d09b26 100644
+--- a/Source/AudioEngine.h
++++ b/Source/AudioEngine.h
+@@ -1012,6 +1012,7 @@ private:
+     void rebindStageEditors(const std::shared_ptr<const ActiveFXStage>& oldStage,
+                             const std::shared_ptr<const ActiveFXStage>& newStage,
+                             bool monitoringStage);
++    void alignTrackStateAccess(juce::AudioProcessor&) const;
+     juce::String serialiseProcessorStateToBase64(juce::AudioProcessor* processor) const;
+     bool applyBase64StateToProcessor(juce::AudioProcessor* processor, const juce::String& base64State) const;
+     ActiveFXStageSlot* findActiveStageSlot(std::shared_ptr<ActiveFXStage>& stage, int slotId);
+@@ -1157,8 +1158,32 @@ private:
+     std::atomic<uint64> lastAudioCallbackDeadlineMissCounter { 0 };
+     std::atomic<double> lastAudioCallbackDeadlineMissProcessMs { 0.0 };
+     std::atomic<bool> lastAudioCallbackDeadlineMissWhileRecording { false };
++#if !OPENSTUDIO_ENABLE_CALLBACK_DIAGNOSTICS
++    std::atomic<uint64> firstPlaying { 0 }, lastPlaying { 0 }, completedPlaying { 0 };
++    std::atomic<uint64> latePlaying { 0 }, playingGaps { 0 }, invalidPlaying { 0 }, serialOverBudget { 0 };
++    std::atomic<double> peakPlayingUs { 0 }, peakSerialUs { 0 };
++    double priorPlayingMs = 0.0;
++    int playingFrames = 0;
++    double playingRate = 0.0;
++#endif
+     std::atomic<uint64> oversizedAudioCallbackCount { 0 };
+     std::atomic<double> previousAudioCallbackArrivalWallTimeMs { 0.0 };
++#if OPENSTUDIO_ENABLE_CALLBACK_DIAGNOSTICS
++    // Opt-in diagnostic for serial playback. The device thread is the sole
++    // writer. Read rows on shutdown only, after removing the audio callback.
++    struct SerialTrackCall
++    {
++        uint64 callback;
++        juce::int64 key;
++        std::uint32_t start, end, frames, rate;
++    };
++    static_assert(sizeof(SerialTrackCall) == 32);
++    std::vector<SerialTrackCall> serialTrace;
++    juce::String serialTracePath;
++    std::atomic<uint64> serialCalls { 0 }, serialMisses { 0 };
++#endif
++    struct ArrivalEvent { uint64 callback; double gapMs, previousProcessMs, entryMs; };
++    std::array<ArrivalEvent, 512> arrivalEvents {};
+     std::atomic<uint64> audioCallbackArrivalGapCount { 0 };
+     std::atomic<uint64> lastAudioCallbackArrivalGapCounter { 0 };
+     std::atomic<double> lastAudioCallbackArrivalGapMs { 0.0 };
+diff --git a/Source/RealtimeSourceReadWindow.h b/Source/RealtimeSourceReadWindow.h
+index 68dd90e..30cf7e0 100644
+--- a/Source/RealtimeSourceReadWindow.h
++++ b/Source/RealtimeSourceReadWindow.h
+@@ -9,7 +9,7 @@ class RealtimeSourceReadWindow final
+ {
+ public:
+     static constexpr int capacity = 512;
+-    explicit RealtimeSourceReadWindow(int channels) : samples(channels, capacity) {}
++    explicit RealtimeSourceReadWindow(int channels) : samples(channels, capacity), spare(channels, capacity) {}
+ #if OPENSTUDIO_ENABLE_CALLBACK_DIAGNOSTICS
+     struct Counters {
+         std::atomic<juce::uint64> hits { 0 }, reads { 0 }, fallbacks { 0 };
+@@ -25,8 +25,14 @@ public:
+             && channels == samples.getNumChannels()
+             && destination.getNumChannels() >= channels)
+         {
+-            if (start >= cachedStart && cachedSamples >= count
+-                && start - cachedStart <= cachedSamples - count)
++            const bool hit = start >= cachedStart && cachedSamples >= count
++                && start - cachedStart <= cachedSamples - count;
++            // Refresh one small block before exhaustion. The buffered reader
++            // uses a zero-timeout try-lock and can fail even for resident data.
++            const bool refresh = hit && count <= capacity / 2 && start > cachedStart
++                && start - cachedStart > cachedSamples - 2 * count
++                && cachedStart + cachedSamples < reader.lengthInSamples;
++            if (hit && !refresh)
+             {
+ #if OPENSTUDIO_ENABLE_CALLBACK_DIAGNOSTICS
+                 counters->hits.fetch_add(1, std::memory_order_relaxed);
+@@ -40,12 +46,18 @@ public:
+ #if OPENSTUDIO_ENABLE_CALLBACK_DIAGNOSTICS
+                 counters->reads.fetch_add(1, std::memory_order_relaxed);
+ #endif
+-                if (reader.read(&samples, 0, ahead, start, true, true))
++                if (reader.read(&spare, 0, ahead, start, true, true))
+                 {
++                    std::swap(samples, spare);
+                     cachedStart = start; cachedSamples = ahead;
+                     copy(destination, channels, count, 0);
+                     return true;
+                 }
++                if (hit)
++                {
++                    copy(destination, channels, count, static_cast<int>(start - cachedStart));
++                    return true;
++                }
+                 cachedSamples = 0;
+             }
+         }
+@@ -63,7 +75,7 @@ private:
+         for (int channel = 0; channel < channels; ++channel)
+             destination.copyFrom(channel, 0, samples, channel, offset, count);
+     }
+-    juce::AudioBuffer<float> samples;
++    juce::AudioBuffer<float> samples, spare;
+     juce::int64 cachedStart = -1;
+     int cachedSamples = 0;
+ #if OPENSTUDIO_ENABLE_CALLBACK_DIAGNOSTICS
+diff --git a/Source/RealtimeSourceReadWindowRegression.cpp b/Source/RealtimeSourceReadWindowRegression.cpp
+index 7618282..3ff28d9 100644
+--- a/Source/RealtimeSourceReadWindowRegression.cpp
++++ b/Source/RealtimeSourceReadWindowRegression.cpp
+@@ -68,6 +68,20 @@ void runRealtimeSourceReadWindowRegression(const std::function<void(const char*,
+         && shortReader.calls == 2 && shortReader.shortReads == 1);
+     shortReader.failAll = true;
+     check("stream_window_preserves_real_read_failure", !shortWindow.read(shortReader, block, 12, 777));
++    for (const bool failEarly : { false, true })
++    {
++        FixtureReader stream(2, 96000);
++        RealtimeSourceReadWindow window(2);
++        juce::AudioBuffer<float> audio(2, 64);
++        bool valid = true;
++        for (int position = 0; position <= 576; position += 64)
++        {
++            stream.failAll = position == (failEarly ? 448 : 512);
++            valid &= window.read(stream, audio, 64, position) && matches(audio, 64, position);
++        }
++        check(failEarly ? "stream_window_failed_refresh_keeps_cached_audio"
++                        : "stream_window_one_unavailable_period_at_boundary", valid);
++    }
+     FixtureReader replacement(2, 48000);
+     RealtimeSourceReadWindow replacementWindow(2);
+     check("stream_window_replacement_starts_with_empty_identity_cache",
+diff --git a/Source/TrackProcessor.cpp b/Source/TrackProcessor.cpp
+index 877a71d..7dd3e9a 100644
+--- a/Source/TrackProcessor.cpp
++++ b/Source/TrackProcessor.cpp
+@@ -24,6 +24,8 @@
+ static constexpr int kMaxFXChannels = 64;
+ static constexpr int kMinimumHostedPluginBlockSize = 512;
+ static constexpr int kHostBypassLatencyHeadroomSamples = 4096;
++// Finite tail budgets are capped at INT_MAX - 1.
++static constexpr int kInfiniteTailBudget = std::numeric_limits<int>::max();
+ static constexpr int kRealtimeFXTailTimerMilliseconds = 250;
+ static constexpr double kRealtimeFXTailSafetySeconds = 1.0;
+ static constexpr double kRealtimeFXTailQuietWindowSeconds = 0.65;
+@@ -2015,7 +2017,9 @@ double TrackProcessor::getTailLengthSeconds() const
+             return;
+ 
+         const double processorTail = processor->getTailLengthSeconds();
+-        if (std::isfinite(processorTail) && processorTail > 0.0)
++        // JUCE maps VST3 kInfiniteTail to positive infinity. Dropping it
++        // makes a quiet passage eligible for a control-thread reset.
++        if (processorTail > 0.0)
+             serialTailSeconds += processorTail;
+     };
+ 
+@@ -2435,6 +2439,12 @@ void TrackProcessor::refreshRealtimeFXTailBudgetOnControlThread()
+         reportedTailSeconds = 30.0;
+     }
+ 
++    if (reportedTailSeconds == std::numeric_limits<double>::infinity())
++    {
++        realtimeFXTailBudgetSamples.store(kInfiniteTailBudget, std::memory_order_release);
++        return;
++    }
++
+     if (! std::isfinite(reportedTailSeconds) || reportedTailSeconds < 0.0)
+         reportedTailSeconds = 30.0;
+ 
+@@ -2462,12 +2472,25 @@ void TrackProcessor::refreshRealtimeFXTailBudgetOnControlThread()
+     // declared tail horizon has elapsed.
+     const double minimumDrainSeconds = boundedTailSeconds;
+ 
+-    realtimeFXTailBudgetSamples.store(
+-        juce::jmax(1, juce::roundToInt(budgetSeconds * safeSampleRate)),
+-        std::memory_order_release);
+     realtimeFXTailMinimumDrainSamples.store(
+         juce::jmax(0, juce::roundToInt(minimumDrainSeconds * safeSampleRate)),
+         std::memory_order_release);
++    realtimeFXTailBudgetSamples.store(
++        juce::jmax(1, juce::roundToInt(budgetSeconds * safeSampleRate)),
++        std::memory_order_release);
++}
++
++void TrackProcessor::recordBusySkip(const juce::AudioProcessor* processor) noexcept
++{
++#if OPENSTUDIO_ENABLE_CALLBACK_DIAGNOSTICS
++    const auto i = static_cast<size_t>(pluginBusySkipCount.load(std::memory_order_relaxed));
++    if (i < busyEvents.size())
++        busyEvents[i] = { diagnosticCallback.load(std::memory_order_relaxed),
++                          resettingProcessor.load(std::memory_order_acquire) == processor };
++#else
++    juce::ignoreUnused(processor);
++#endif
++    pluginBusySkipCount.fetch_add(1, std::memory_order_release);
+ }
+ 
+ void TrackProcessor::resetExpiredRealtimeFXTailOnControlThread()
+@@ -2502,6 +2525,14 @@ void TrackProcessor::resetExpiredRealtimeFXTailOnControlThread()
+         if (realtimeFXTailActivityGeneration.load(std::memory_order_acquire)
+             == requestedGeneration)
+         {
++#if OPENSTUDIO_ENABLE_CALLBACK_DIAGNOSTICS
++            resettingProcessor.store(processor.get(), std::memory_order_release);
++            const auto i = static_cast<size_t>(tailResetCount.load(std::memory_order_relaxed));
++            if (i < tailResetEvents.size())
++                tailResetEvents[i] = diagnosticCallback.load(std::memory_order_relaxed);
++            tailResetCount.fetch_add(1, std::memory_order_release);
++            const juce::ScopeGuard clearReset { [this] { resettingProcessor.store(nullptr, std::memory_order_release); } };
++#endif
+             processor->reset();
+         }
+     };
+@@ -3816,7 +3847,20 @@ void TrackProcessor::processBlockInternal (juce::AudioBuffer<float>& buffer, juc
+         const int blockSamples = juce::jmax(0, buffer.getNumSamples());
+         const int publishedBudget =
+             realtimeFXTailBudgetSamples.load(std::memory_order_acquire);
+-        if (publishedBudget > realtimeFXTailLastPublishedBudgetSamples)
++        if (publishedBudget == kInfiniteTailBudget)
++        {
++            realtimeFXTailLastPublishedBudgetSamples = publishedBudget;
++            realtimeFXTailQuietSamples = 0;
++            return;
++        }
++        if (realtimeFXTailLastPublishedBudgetSamples == kInfiniteTailBudget)
++        {
++            // Re-arm the finite countdown if the effect or its tail changes.
++            realtimeFXTailHardSamplesRemaining = publishedBudget;
++            realtimeFXTailMinimumSamplesRemaining =
++                realtimeFXTailMinimumDrainSamples.load(std::memory_order_acquire);
++        }
++        else if (publishedBudget > realtimeFXTailLastPublishedBudgetSamples)
+         {
+             // A built-in processor can publish a longer live/frozen tail after
+             // the external input has stopped.  Adopt that increase once; an
+@@ -4053,7 +4097,7 @@ void TrackProcessor::processBlockInternal (juce::AudioBuffer<float>& buffer, juc
+         juce::ScopedTryLock pluginProcessLock(proc->getCallbackLock());
+         if (!pluginProcessLock.isLocked())
+         {
+-            pluginBusySkipCount.fetch_add(1, std::memory_order_relaxed);
++            recordBusySkip(proc);
+             return false;
+         }
+ 
+@@ -4892,7 +4936,7 @@ void TrackProcessor::processBlockInternal (juce::AudioBuffer<float>& buffer, juc
+             juce::ScopedTryLock pluginProcessLock(proc->getCallbackLock());
+             if (!pluginProcessLock.isLocked())
+             {
+-                pluginBusySkipCount.fetch_add(1, std::memory_order_relaxed);
++                recordBusySkip(proc);
+                 if (canWriteDry
+                     && ! (transitioning || bypassed))
+                 {
+diff --git a/Source/TrackProcessor.h b/Source/TrackProcessor.h
+index b36d7a9..4f0cabe 100644
+--- a/Source/TrackProcessor.h
++++ b/Source/TrackProcessor.h
+@@ -400,6 +400,11 @@ public:
+     int getScheduledMIDIClipCount() const;
+     int getScheduledMIDIEventCount() const;
+     int getRealtimeFallbackReuseCount() const { return realtimeFallbackReuseCount.load(std::memory_order_relaxed); }
++#if !OPENSTUDIO_ENABLE_CALLBACK_DIAGNOSTICS
++    // Lifetime load counters, single device writer. No event history.
++    std::atomic<juce::uint64> playbackBlocks { 0 }, overBudgetBlocks { 0 }, lastPlaybackBlock { 0 };
++    std::atomic<double> peakPlaybackUs { 0 };
++#endif
+     int getPluginBusySkipCount() const { return pluginBusySkipCount.load(std::memory_order_relaxed); }
+ 
+     void setProcessingPrecisionMode(ProcessingPrecisionMode mode);
+@@ -928,6 +933,16 @@ private:
+     std::unique_ptr<TrackMIDIOutputDispatcher> midiOutputDispatcher;
+     juce::AudioBuffer<float> realtimeFallbackBuffer;
+     std::atomic<int> realtimeFallbackReuseCount { 0 };
++#if OPENSTUDIO_ENABLE_CALLBACK_DIAGNOSTICS
++    // One writer per log. Published entries are immutable for the track lifetime.
++    struct BusyEvent { uint64 callback; bool tailReset; };
++    std::array<BusyEvent, 512> busyEvents {};
++    std::array<uint64, 512> tailResetEvents {};
++    std::atomic<int> tailResetCount { 0 };
++    std::atomic<uint64> diagnosticCallback { 0 };
++    std::atomic<const juce::AudioProcessor*> resettingProcessor { nullptr };
++#endif
++    void recordBusySkip(const juce::AudioProcessor*) noexcept;
+     std::atomic<int> pluginBusySkipCount { 0 };
+ 
+     struct PendingMIDIEvent
+diff --git a/cmake/ApplyJUCEVST3StatePatch.cmake b/cmake/ApplyJUCEVST3StatePatch.cmake
+index 83afab5..411ac80 100644
+--- a/cmake/ApplyJUCEVST3StatePatch.cmake
++++ b/cmake/ApplyJUCEVST3StatePatch.cmake
+@@ -4,6 +4,9 @@
+ set(OPENSTUDIO_VST3_STATE_SOURCE
+     "${JUCE_SOURCE_DIR}/modules/juce_audio_processors_headless/format_types/juce_VST3PluginFormatImpl.h")
+ file(READ "${OPENSTUDIO_VST3_STATE_SOURCE}" OPENSTUDIO_VST3_STATE_CONTENT)
++# The split snapshot below supersedes the original flush and v2 save sites.
++string(FIND "${OPENSTUDIO_VST3_STATE_CONTENT}" "struct OpenStudioStateSnapshot" split_at)
++if(split_at LESS 0)
+ set(OPENSTUDIO_VST3_STATE_BEFORE [=[        parameterDispatcher.flush();
+ 
+         XmlElement state ("VST3PluginState");]=])
+@@ -46,6 +49,8 @@ else()
+     message(STATUS "Applied JUCE VST3 state parameter flush patch")
+ endif()
+ 
++endif()
++
+ # Some vendor components do not retain a parameter-only flush. Preserve the
+ # host's normalized values by stable VST3 ParamID alongside the opaque vendor
+ # chunks. Older JUCE states remain readable; unrelated XML children are optional.
+@@ -63,7 +68,7 @@ function(openstudio_patch_vst3_state before after)
+ endfunction()
+ 
+ string(FIND "${OPENSTUDIO_VST3_STATE_CONTENT}" "// OpenStudio state snapshot v2:" OPENSTUDIO_VST3_STATE_V2_AT)
+-if(OPENSTUDIO_VST3_STATE_V2_AT LESS 0)
++if(split_at LESS 0 AND OPENSTUDIO_VST3_STATE_V2_AT LESS 0)
+ openstudio_patch_vst3_state([=[        appendStateFrom (state, editController, "IEditController");
+ 
+         AudioProcessor::copyXmlToBinary (state, destData);]=]
+@@ -109,6 +114,7 @@ openstudio_patch_vst3_state([=[                if (controllerStream != nullptr)
+     void setComponentStateAndResetParameters]=])
+ endif()
+ 
++if(split_at LESS 0)
+ # Vendor getState callbacks can reset the controller/cache. Capture normalized
+ # host values before calling into the vendor, preserve them in the optional
+ # snapshot, and restore the live controls without a second vendor state query.
+@@ -168,6 +174,97 @@ openstudio_patch_vst3_state([=[                    if (auto* parameter = getPara
+     }
+ 
+     void setComponentStateAndResetParameters]=])
++openstudio_patch_vst3_state([=[        // OpenStudio state snapshot v2: preserve host values across vendor callbacks.
++        std::vector<std::pair<Vst::ParamID, float>> savedHostValues;]=]
++[=[        OpenStudioStateSnapshot snapshot;
++        captureOpenStudioState (snapshot);
++
++        // Only owned bytes and values are used after the callback lock is released.
++        XmlElement state ("VST3PluginState");
++        if (snapshot.hasComponent)
++            appendSnapshot (state, snapshot.component, "IComponent");
++        if (snapshot.hasController)
++            appendSnapshot (state, snapshot.controller, "IEditController");
++        auto* values = state.createNewChildElement ("OpenStudioHostParameters");
++        for (const auto& saved : snapshot.values)
++        {
++            auto* value = values->createNewChildElement ("Parameter");
++            value->setAttribute ("id", String ((int64) saved.first));
++            value->setAttribute ("value", (double) saved.second);
++        }
++        AudioProcessor::copyXmlToBinary (state, destData);
++    }
++
++    struct OpenStudioStateSnapshot
++    {
++        MemoryStream component, controller;
++        bool hasComponent = false, hasController = false;
++        std::vector<std::pair<Vst::ParamID, float>> values;
++    };
++
++    void captureOpenStudioState (OpenStudioStateSnapshot& snapshot)
++    {
++        const ScopedLock processorLock (getCallbackLock());
++        auto& savedHostValues = snapshot.values;]=])
++openstudio_patch_vst3_state([=[        XmlElement state ("VST3PluginState");
++
++        appendStateFrom (state, holder->component, "IComponent");
++        appendStateFrom (state, editController, "IEditController");
++
++        auto* values = state.createNewChildElement ("OpenStudioHostParameters");
++        for (const auto& saved : savedHostValues)
++        {
++            auto* parameter = getParameterForID (saved.first);
++            if (parameter == nullptr || ! parameter->isAutomatable()) continue;
++            auto* value = values->createNewChildElement ("Parameter");
++            value->setAttribute ("id", String ((int64) saved.first));
++            value->setAttribute ("value", (double) saved.second);
++            if (! exactlyEqual (parameter->getValue(), saved.second)) parameter->setValue (saved.second);
++        }
++        // Synchronize the controller before a queued parameter rescan can read it.
++        parameterDispatcher.flush();
++
++        AudioProcessor::copyXmlToBinary (state, destData);
++    }]=]
++[=[        snapshot.hasComponent = holder->component != nullptr
++            && holder->component->getState (&snapshot.component) == kResultTrue;
++        snapshot.hasController = editController != nullptr
++            && editController->getState (&snapshot.controller) == kResultTrue;
++
++        auto kept = savedHostValues.begin();
++        for (const auto& saved : savedHostValues)
++        {
++            auto* parameter = getParameterForID (saved.first);
++            if (parameter == nullptr || ! parameter->isAutomatable()) continue;
++            *kept++ = saved;
++            if (! exactlyEqual (parameter->getValue(), saved.second)) parameter->setValue (saved.second);
++        }
++        savedHostValues.erase (kept, savedHostValues.end());
++        parameterDispatcher.flush();
++    }]=])
++openstudio_patch_vst3_state([=[    template <typename Type>
++    static void appendStateFrom (XmlElement& head, VSTComSmartPtr<Type>& object, const String& identifier)
++    {
++        if (object != nullptr)
++        {
++            MemoryStream stream;
++
++            const auto result = object->getState (&stream);
++
++            if (result == kResultTrue)
++            {
++                MemoryBlock info (stream.getData(), (size_t) stream.getSize());
++                head.createNewChildElement (identifier)->addTextElement (info.toBase64Encoding());
++            }
++        }
++    }]=]
++[=[    static void appendSnapshot (XmlElement& head, MemoryStream& stream, const String& identifier)
++    {
++        MemoryBlock info (stream.getData(), (size_t) stream.getSize());
++        head.createNewChildElement (identifier)->addTextElement (info.toBase64Encoding());
++    }]=])
++endif()
++
+ # Offline/realtime and precision transitions still require setupProcessing when
+ # rate and block size are unchanged. The pinned early return ignored both.
+ openstudio_patch_vst3_state([=[              && getBlockSize() == estimatedSamplesPerBlock)
+@@ -226,6 +323,17 @@ int openStudioVST3PreparedSampleSize (AudioProcessor& processor)
+ JUCE_END_NO_SANITIZE
+ 
+ } // namespace juce]=])
++openstudio_patch_vst3_state([=[#if !defined(JUCE_AUDIO_PROCESSORS_H_INCLUDED)
++int openStudioVST3PreparedProcessMode]=]
++[=[#if !defined(JUCE_AUDIO_PROCESSORS_H_INCLUDED)
++bool openStudioVST3OwnsSnapshotLock (AudioProcessor& processor)
++{
++    return dynamic_cast<VST3PluginInstanceHeadless*> (&processor) != nullptr;
++}
++#endif
++
++#if !defined(JUCE_AUDIO_PROCESSORS_H_INCLUDED)
++int openStudioVST3PreparedProcessMode]=])
+ file(READ "${OPENSTUDIO_VST3_STATE_SOURCE}" OPENSTUDIO_VST3_STATE_ON_DISK)
+ if(NOT OPENSTUDIO_VST3_STATE_ON_DISK STREQUAL OPENSTUDIO_VST3_STATE_CONTENT)
+     file(WRITE "${OPENSTUDIO_VST3_STATE_SOURCE}" "${OPENSTUDIO_VST3_STATE_CONTENT}")

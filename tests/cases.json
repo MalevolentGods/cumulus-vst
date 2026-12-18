@@ -1,0 +1,9 @@
+{
+  "version": 1,
+  "seeds": [1, 42, 3735928559],
+  "fast": ["tooling", "fixtures", "comparison", "reference", "ownership", "core", "state", "handoff", "module", "validator", "render", "editor", "stress"],
+  "host": ["probe", "insertion", "automation", "instances", "bypass", "reopen", "export"],
+  "full": ["@fast", "@host", "extended-validator", "matrix", "fragments", "compatibility", "lifecycle", "diagnostics", "timing", "offline", "listening", "study-material", "G1", "G2", "G3", "G4", "E1", "E2", "E3", "E4a", "E4b", "E5", "V1", "V2", "V3", "V4", "D1", "D2", "D3", "R1", "R2", "R3", "R4", "R5", "R6", "R7", "C5", "C6", "C7"],
+  "release": ["mac-full", "windows-full", "cross-load", "baselines", "differences", "U1", "U2", "listening-review", "failure-history", "owner-review"],
+  "random": ["reference", "core", "render", "G1", "G2", "G3", "G4", "V3"]
+}

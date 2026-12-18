@@ -1,0 +1,25 @@
+# Each diagnostic uses its own build and never supplies timing measurements.
+set(CUMULUS_SANITIZER "" CACHE STRING "address, thread, or empty")
+if(CUMULUS_SANITIZER)
+    if(CUMULUS_NATIVE_TRACE)
+        message(FATAL_ERROR "Use a separate native DAW probe build")
+    endif()
+    if(MSVC AND CUMULUS_SANITIZER STREQUAL "address")
+        # MSVC's STL annotations require matching flags in every SDK static library.
+        add_compile_options(/fsanitize=address /Zi)
+    elseif(APPLE AND CUMULUS_SANITIZER MATCHES "^(address|thread)$")
+        set(checks "${CUMULUS_SANITIZER}")
+        if(checks STREQUAL "address")
+            set(checks "address,undefined,float-divide-by-zero,float-cast-overflow")
+        endif()
+        foreach(t engine Cumulus module_host)
+            target_compile_options(${t} PRIVATE -fsanitize=${checks} -fno-sanitize-recover=all
+                -fno-omit-frame-pointer -g)
+            target_link_options(${t} PUBLIC -fsanitize=${checks})
+        endforeach()
+        # Interposition probes run on their own to avoid replacing sanitizer hooks.
+        target_compile_definitions(callback_guard PRIVATE CUMULUS_SANITIZED=1)
+    else()
+        message(FATAL_ERROR "Unsupported Cumulus sanitizer/platform")
+    endif()
+endif()

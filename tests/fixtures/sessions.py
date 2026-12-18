@@ -1,0 +1,80 @@
+"""Independent little-endian v1 state fixtures and recomputed CRC mutations."""
+from pathlib import Path
+import struct
+import sys
+import zlib
+
+def packet(payload):
+    return b'CMLS'+struct.pack('<HHII',1,0,len(payload),zlib.crc32(payload))+payload
+
+def sound(held=None,position=.2):
+    cap=b''
+    if held is not None:
+        cap=struct.pack('<BIHI',1,0,0,held)+struct.pack('<hh',1100,-700)*held
+    return struct.pack('<BBB9dI',0,0,int(held is not None),position,.4,.5,.2,.5,.45,.35,0,0,len(cap))+cap
+
+def corpus(root):
+    root.mkdir(exist_ok=True,parents=True)
+    live=sound()
+    full=sound(32696)
+    for name,a,b in [('live',live,None),('empty',sound(0),None),('point',live,sound(57,.8)),
+                     ('two',full,full),('both',sound(16),sound(10,.6))]:
+        payload=bytes((1,int(b is not None)))+a+(b or b'')
+        (root/(name+'.good')).write_bytes(packet(payload))
+    raw=(root/'both.good').read_bytes()
+    for i in (0,3,4,6,8,12,16,32,len(raw)-1):
+        bad=bytearray(raw)
+        bad[i]^=1
+        (root/f'crc-{i}.bad').write_bytes(bad)
+        (root/f'truncated-{i}.bad').write_bytes(raw[:i])
+    for index,offset in enumerate((2,2+len(sound(16)))):
+        for n,(pos,data) in enumerate([(0,b'\4'),(1,b'\4'),(2,b'\2'),(3,struct.pack('<d',float('nan'))),
+                    (11,struct.pack('<d',1.01)),(75,b'\xff'*4),(79,b'\2'),(80,b'\1'),
+                    (84,b'\1'),(86,b'\xff'*4)]):
+            buf=bytearray(raw[16:])
+            buf[offset+pos:offset+pos+len(data)]=data
+            (root/f'part-{index}-{n}.bad').write_bytes(packet(buf))
+    for i,payload in enumerate((raw[16:]+b'x',raw[16:-1],b'\2'+raw[17:],b'\1\2'+raw[18:],
+                               bytes(524288))):
+        (root/f'size-{i}.bad').write_bytes(packet(payload))
+
+
+def variants(root):
+    def held(mode,quality,payload):
+        return struct.pack('<BBB9dI',mode,quality,1,.2,.4,.5,.2,.5,1,.35,0,0,len(payload))+payload
+    def save(name,a,b,valid):
+        (root/(name+('.good' if valid else '.bad'))).write_bytes(packet(b'\0\1'+a+b))
+    for q,capacity in enumerate((32696,59384,65400,118776)):
+        channels=1 if q%2 else 2
+        banks=6 if q%2 else 2
+        period=4000 if q>=2 else 8000
+        width=1 if q>=2 else 2
+        for m in range(3):
+            payload=struct.pack('<BIHI',1,period,500,capacity)+bytes([42])*capacity*channels*width
+            save(f'time-{q}-{m}',held(m,q,payload),sound(0),True)
+        for tap,ticks in [(128,0),(capacity-63,0),(0,9),(0,10001)]:
+            payload=struct.pack('<BIHI',1,tap,ticks,0)
+            save(f'timing-{q}-{tap}-{ticks}',sound(),held(2,q,payload),False)
+        def spectrum(bits,mask=(1<<banks)-1):
+            data=struct.pack('<I',bits)*2032*banks+struct.pack('<H',0xffff)*4064
+            return held(3,q,struct.pack('<BIHB',2,0,0,mask)+data*channels)
+        for bits in (0,0x4dffffff,0x4e000000):
+            save(f'spectral-{q}-{bits}',spectrum(bits),spectrum(0),True)
+        for bits in (0x4e000001,0xff800000,0x7f800000,0x7fc00000,0xbf800000):
+            for half in (0,1):
+                a,b=spectrum(0),spectrum(bits)
+                save(f'domain-{q}-{bits}-{half}',a if half else b,b if half else a,False)
+        save(f'mask-{q}',sound(),spectrum(0,1<<banks),False)
+    with (root.parent/'extremes.bin').open('rb') as source:
+        for q,banks in enumerate((2,6)):
+            for signal in range(7):
+                data=source.read(2032*(banks+1)*4)
+                assert len(data)==2032*(banks+1)*4
+                cap=struct.pack('<BIHB',2,0,0,(1<<banks)-1)+data*(2-q)
+                save(f'extreme-{q}-{signal}',held(3,q,cap),sound(),True)
+
+
+if __name__=='__main__':
+    root=Path(sys.argv[1])
+    corpus(root)
+    variants(root)

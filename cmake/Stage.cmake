@@ -1,0 +1,26 @@
+# Copy only into the build's private scan directory. Never modify a user VST3 folder.
+function(cumulus_stage target)
+    get_target_property(bundle ${target} SMTG_PLUGIN_PACKAGE_PATH)
+    if(WIN32 AND NOT CMAKE_CONFIGURATION_TYPES)
+        # The SDK sets this directory only for multi-configuration generators.
+        get_target_property(arch ${target} SMTG_WIN_ARCHITECTURE_NAME)
+        set_target_properties(${target} PROPERTIES LIBRARY_OUTPUT_DIRECTORY
+            "${bundle}/Contents/${arch}")
+    endif()
+    smtg_target_add_plugin_resources(${target} RESOURCES "THIRD_PARTY_NOTICES.md")
+    add_custom_command(TARGET ${target} POST_BUILD
+        COMMAND "${CMAKE_COMMAND}" -E make_directory "${PROJECT_BINARY_DIR}/scan"
+        COMMAND "${CMAKE_COMMAND}" -E copy_directory
+            "${bundle}"
+            "${PROJECT_BINARY_DIR}/scan/Cumulus.vst3"
+        VERBATIM)
+    if(APPLE)
+        # Seal the entire private bundle after all resources are present.
+        add_custom_command(TARGET ${target} POST_BUILD
+            COMMAND /usr/bin/codesign --force --sign - --timestamp=none
+                "${PROJECT_BINARY_DIR}/scan/Cumulus.vst3"
+            COMMAND /usr/bin/codesign --verify --strict
+                "${PROJECT_BINARY_DIR}/scan/Cumulus.vst3"
+            VERBATIM)
+    endif()
+endfunction()
