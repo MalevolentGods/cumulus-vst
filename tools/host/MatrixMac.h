@@ -1,4 +1,6 @@
 #pragma once
+#include <cstdio>
+#include <cstdlib>
 #include <bit>
 #include <filesystem>
 #include <future>
@@ -61,7 +63,13 @@ int matrixMac(char** argv) {
     std::ifstream input(dir.parent_path()/(layout+".f32"),std::ios::binary);
     VERIFY(input.read(reinterpret_cast<char*>(source.data()),source.size()*sizeof(float)));
     auto blocks=[&](int seconds){return (seconds*rate+size-1)/size;};
-    const int periods=live?blocks(10)+blocks(60):blocks(26);
+    // CUMULUS_MATRIX_SECONDS="warm,measure" shortens the paced workload (default 10,60).
+    // Live and offline fingerprints both cover min(26 s, warm + measure).
+    int warmSeconds=10, measureSeconds=60;
+    if(const char* env=std::getenv("CUMULUS_MATRIX_SECONDS"))
+        VERIFY(std::sscanf(env,"%d,%d",&warmSeconds,&measureSeconds)==2 && warmSeconds>=1 && measureSeconds>=1);
+    const int window=std::min(26,warmSeconds+measureSeconds);
+    const int periods=live?blocks(warmSeconds)+blocks(measureSeconds):blocks(window);
     std::vector<MatrixCall> calls(periods*sides);
     int onset[2][2]={{-1,-1},{-1,-1}};
     uint64_t hash=14695981039346656037ULL;
@@ -133,7 +141,7 @@ int matrixMac(char** argv) {
                         if(std::abs(latency-pos-i)>1 || sample!=.25f) std::cerr<<"onset "<<pos+i<<" expected "<<latency<<" value "<<sample<<" channel "<<c<<std::endl;
                         VERIFY(std::abs(latency-pos-i)<=1 && sample==.25f);
                     }
-                    if(pos+i<26*rate)
+                    if(pos+i<window*rate)
                         hash=(hash^std::bit_cast<uint32_t>(sample))*1099511628211ULL;
                 }
                 pos+=n;
@@ -151,7 +159,7 @@ int matrixMac(char** argv) {
     std::ofstream out(dir/"capture.json");
     out<<R"({"cell":[)"<<rate<<','<<block<<",\""<<layout<<"\","<<count<<','<<mode<<','<<variant
        <<",\""<<kind<<R"("],"periods":)"<<periods<<R"(,"tick_ns":[)"<<timebase.numer<<','<<timebase.denom
-       <<R"(],"max_wake_ns":)"<<maxWake<<R"(,"audio":")"<<hash<<R"(","frames_compared":)"<<26*rate
+       <<R"(],"max_wake_ns":)"<<maxWake<<R"(,"audio":")"<<hash<<R"(","frames_compared":)"<<window*rate
        <<R"(,"latency":)"<<latency<<R"(,"measured":[)";
     for(int k=0;k<count;++k) {
         auto& r=*tracks[k];

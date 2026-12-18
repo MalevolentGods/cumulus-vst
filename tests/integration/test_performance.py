@@ -40,6 +40,41 @@ class Performance(unittest.TestCase):
         self.assertFalse(result["passed"])
         self.assertTrue(result["parts"][1]["a"]["passed"])
 
+    def split_trace(self,first,second):
+        # 96 kHz, nominal period 666,666 ticks at 1 ns. Rows alternate 1-frame and 63-frame calls.
+        rows=[]
+        for i,(a,b) in enumerate(zip(first,second)):
+            t=1000+i*64*10**9//96000
+            due=1000+(i+1)*64*10**9//96000
+            t2=t+a+10
+            rows+=[struct.pack("<5Q",t,t+a,t+a,due,t2+b+1),struct.pack("<5Q",t2,t2+b,t2+b,due,t2+b+1)]
+        return b"".join(rows)
+
+    def test_split_peak_judged_per_period(self):
+        # Amended plan: p99 per actual frame count, peak against the whole 64-frame period.
+        cell=(96000,0,"stereo",1,3,1,"real-time")
+        n=200
+        first=[400]*n; first[150]=7700   # Over 35% of a one-frame deadline (3,646 ns).
+        second=[60000]*n
+        result=score(cell,self.split_trace(first,second),n,0,1,1)
+        self.assertTrue(result["passed"],result)
+        self.assertTrue(result["parts"][0]["a"]["passed"])
+        period=result["period"]["a"]
+        self.assertEqual((period["frames"],period["max_ns"],period["peak_period"]),(64,7701+60001,150))
+        self.assertEqual(period["misses"],0)
+        second[150]=230000                  # Combined 237,702 ns > 35% of 666,667 ns.
+        result=score(cell,self.split_trace(first,second),n,0,1,1)
+        self.assertFalse(result["passed"])
+        self.assertFalse(result["period"]["a"]["passed"])
+        self.assertTrue(result["parts"][1]["a"]["passed"])
+        first=[2100]*n                      # One-frame p99 over 20% of its own deadline.
+        result=score(cell,self.split_trace(first,[60000]*n),n,0,1,1)
+        self.assertFalse(result["passed"])
+        self.assertFalse(result["parts"][0]["a"]["passed"])
+        self.assertTrue(result["period"]["a"]["passed"])
+        offline=score((*cell[:-1],"offline"),self.split_trace([400]*n,[60000]*n),n,0,1,1)
+        self.assertNotIn("period",offline)
+
     def test_compare(self):
         a=dict(audio="1",frames_compared=1234,latency=192)
         self.assertTrue(compare(a,a))

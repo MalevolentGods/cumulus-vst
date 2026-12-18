@@ -64,6 +64,9 @@ def _number(v):
 def metrics(row):
     """Comparable values of one cell, as stored in a baseline."""
     values={}
+    for scope,m in (row.get("period") or {}).items():
+        if "max_ns" in m:
+            values[f"period/{scope}/max_ns"]=m["max_ns"]
     for side,part in enumerate(row["parts"]):
         for scope,m in part.items():
             if scope=="frames":
@@ -76,8 +79,9 @@ def metrics(row):
 
 def timing(cell,row):
     """One record per actual-size part and scope. Each is scored against its own frame count."""
-    rate,_,_,count,_,_,kind=cell
+    rate,block,_,count,_,_,kind=cell
     live=kind=="real-time"
+    split=live and not block
     records=[]
     for side,part in enumerate(row["parts"]):
         frames=part["frames"]
@@ -91,20 +95,41 @@ def timing(cell,row):
             if live:
                 d=frames*1e9/rate
                 f=rec["instances"]
-                if not all(_number(m.get(k)) for k in ("p99_ns","max_ns","cold_ns","misses")):
-                    raise ValueError("Missing timing telemetry")
-                rec.update(p99_ns=m["p99_ns"],max_ns=m["max_ns"],cold_ns=m["cold_ns"],
-                           misses=m["misses"],p99_fraction=m["p99_ns"]/d,max_fraction=m["max_ns"]/d)
-                rec["passed"]=bool(m["misses"]==0 and m["p99_ns"]<=m["max_ns"]
-                                   and m["cold_ns"]<=m["max_ns"]
-                                   and m["p99_ns"]<=P99*d*f and m["max_ns"]<=PEAK*d*f)
+                rec.update(_live(m,d,f,peak=not split))
             else:
                 v=m.get("seconds_per_audio_second")
                 if not _number(v) or v<=0:
                     raise ValueError("Missing offline throughput")
                 rec.update(seconds_per_audio_second=v,passed=True)
             records.append(rec)
+    if split:
+        # Amended plan: split peaks and misses are judged against the whole 64-frame period.
+        period=row.get("period")
+        scopes=("a","b","pair") if count==2 else ("a",)
+        if not isinstance(period,dict) or set(period)!=set(scopes):
+            raise ValueError("Missing period telemetry")
+        for scope in scopes:
+            if period[scope].get("frames")!=64:
+                raise ValueError("Wrong period size")
+            f=2 if scope=="pair" else 1
+            rec=dict(cell=_key(cell),kind=kind,rate=rate,frames=64,side="period",scope=scope,instances=f)
+            rec.update(_live(period[scope],64e9/rate,f,peak=True))
+            records.append(rec)
     return records
+
+
+def _live(m,d,f,peak):
+    fields=("p99_ns","max_ns","cold_ns")+(("misses",) if peak else ())
+    if not all(_number(m.get(k)) for k in fields):
+        raise ValueError("Missing timing telemetry")
+    out=dict(p99_ns=m["p99_ns"],max_ns=m["max_ns"],cold_ns=m["cold_ns"],
+             p99_fraction=m["p99_ns"]/d,max_fraction=m["max_ns"]/d)
+    ok=m["p99_ns"]<=m["max_ns"] and m["cold_ns"]<=m["max_ns"] and m["p99_ns"]<=P99*d*f
+    if peak:
+        out["misses"]=m["misses"]
+        ok=ok and m["misses"]==0 and m["max_ns"]<=PEAK*d*f
+    out["passed"]=bool(ok)
+    return out
 
 
 def _memory(memory,manifest,failures):

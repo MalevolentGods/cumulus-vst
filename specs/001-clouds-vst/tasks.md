@@ -140,7 +140,7 @@ For T033–T034 exercise R7 on the live and standard stereo Granular formats ava
 ## Phase 7 — Polish and cross-cutting qualification
 
 - [X] T062 [P] Add rejection tests for incomplete matrix coverage, missing telemetry, budget violations, unreviewed baselines, stale manual evidence and failed retries in `tests/integration/test_release.py`. Reject omitted short-fragment sizes and per-size timing violations even when nominal cells pass.
-- [ ] T063 [P] Inventory Zeus, native Windows 11 x64 toolchain, audio device and Live edition, build, save and export capability in `artifacts/zeus/inventory.json`. Check the designated Mac identity in `artifacts/mac/inventory.json`.
+- [X] T063 [P] Inventory Zeus, native Windows 11 x64 toolchain, audio device and Live edition, build, save and export capability in `artifacts/zeus/inventory.json`. Check the designated Mac identity in `artifacts/mac/inventory.json`.
 - [X] T064 [P] Document validated runner usage, evidence locations and troubleshooting in `specs/001-clouds-vst/quickstart.md` and package audited dependency notices from `THIRD_PARTY_NOTICES.md` via `cmake/Stage.cmake`.
 - [X] T065 Generate the complete plan matrix and C7 coverage in `tools/matrix.py`. Add extended validator checks, 100 load/unload cycles, leak checks, native callback traps, concurrency stress, Mac address/undefined and separate thread sanitizers and Windows address diagnostics in `cmake/Diagnostics.cmake` and `tools/host/ModuleHost.cpp`.
 - [ ] T066 Implement uninstrumented Release pacing and C6 workloads in `tools/host/Benchmark.cpp` and `tools/host/journey.py` including cold calls, warm-up, per-cell sampling, serial pairs, synchronized peaks, 30-minute stress, editor churn, saves, watchdog, tagged continuity and device dropout telemetry. Run the separate short-fragment splits from the plan at each supported rate and report each actual frame count separately.
@@ -298,7 +298,20 @@ are isolated (1–3 per 105,000 calls, median 0.04 µs, no step or edit
 correlation). Whether the short-split peak is judged per fragment or per
 64-frame period is awaiting the owner's decision. No limit has changed.
 
-## Dependencies and execution order
+### Zeus save and export, December 18
+
+T063 is complete. Live 12 Suite was running in Zeus console session 1. An
+interactive scheduled task registered over SSH saved a disposable Set and
+exported a 44.1 kHz/16-bit stereo WAV from it. See `artifacts/zeus/inventory.json`
+and `artifacts/zeus/t063/`. The helper `run.ps1` runs a script in the desktop
+session and the scripts refuse to type unless Live owns the foreground window.
+The same mechanism is the basis for `tools/host/live.py` in T068.
+
+The owner shortened the scheduled Mac matrix to 2 s warm-up and 10 s
+measured per real-time cell (`performance.py --seconds 2,10`, about 3.5 h).
+`matrix-mac-05-stopped` holds the first three cells of the abandoned 70 s run.
+The short sweep is `matrix-mac-06`.
+
 
 ```text
 Setup → Foundation → US1 → US2 → US3 → US4 → Qualification

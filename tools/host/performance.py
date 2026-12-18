@@ -7,6 +7,7 @@ import hashlib
 import itertools
 import json
 import math
+import os
 from pathlib import Path
 import struct
 import subprocess
@@ -69,23 +70,40 @@ def score(cell,raw,periods,warm,num,den):
         for name,ticks in zip(names,(mid-start,end-mid,end-start)):
             durations[side][name].append(((ticks+1)*num+den-1)//den)
     passed=not late
+    split=len(sizes)>1
+    def timed(ns,n,factor,peak_scored=True):
+        peak=max(ns)
+        p99=sorted(ns[warm:])[math.ceil((periods-warm)*.99)-1]
+        limit=n*10**9
+        row=dict(calls=len(ns),cold_ns=ns[0],max_ns=peak,peak_period=ns.index(peak),
+                 p99_ns=p99,deadline_ns=limit/rate,p99_fraction=p99*rate/limit,max_fraction=peak*rate/limit)
+        ok=p99*rate*100<=20*factor*limit
+        if peak_scored:
+            misses=sum(v*rate>limit for v in ns)
+            ok=ok and not misses and peak*rate*100<=35*factor*limit
+            row["misses"]=misses
+        row["passed"]=ok
+        return row
     for part,group in zip(parts,durations):
         n=part["frames"]
         for name,ns in group.items():
-            peak=max(ns)
-            row=part[name]=dict(calls=len(ns),cold_ns=ns[0],max_ns=peak,peak_period=ns.index(peak))
             if live:
-                p99=sorted(ns[warm:])[math.ceil((periods-warm)*.99)-1]
-                factor=2 if name=="pair" else 1
-                limit=n*10**9
-                misses=sum(v*rate>limit for v in ns)
-                ok=(not misses and p99*rate*100<=20*factor*limit and peak*rate*100<=35*factor*limit)
-                row.update(p99_ns=p99,deadline_ns=limit/rate,p99_fraction=p99*rate/limit,
-                           max_fraction=peak*rate/limit,misses=misses,passed=ok)
-                passed &= ok
+                # Amended plan: a short split part is held to its own p99 limit. Its peak
+                # and misses are judged with the other part against the 64-frame period.
+                part[name]=row=timed(ns,n,2 if name=="pair" else 1,not split)
+                passed &= row["passed"]
             else:
-                row.update(seconds_per_audio_second=sum(ns)*rate/(len(ns)*n*1e9))
-    return dict(parts=parts,passed=passed,late_periods=late if live else None)
+                peak=max(ns)
+                part[name]=dict(calls=len(ns),cold_ns=ns[0],max_ns=peak,peak_period=ns.index(peak),
+                                seconds_per_audio_second=sum(ns)*rate/(len(ns)*n*1e9))
+    result=dict(parts=parts,passed=passed,late_periods=late if live else None)
+    if live and split:
+        result["period"]={}
+        for name in names:
+            combined=[sum(side) for side in zip(*(group[name] for group in durations))]
+            row=result["period"][name]=dict(frames=64,**timed(combined,64,2 if name=="pair" else 1))
+            result["passed"] &= row["passed"]
+    return result
 
 
 def digest(path):
@@ -118,20 +136,33 @@ def material(output):
     return hashes
 
 
+def durations(identity):
+    warm,measure=identity.get("seconds",(10,60))
+    return warm,measure,min(26,warm+measure)
+
+
+def periods_for(cell,identity):
+    hz,block,*_,kind=cell
+    warm_s,measure_s,window=durations(identity)
+    size=block or 64
+    if kind!="real-time":
+        return 0,math.ceil(window*hz/size),window
+    warm=math.ceil(warm_s*hz/size)
+    return warm,warm+math.ceil(measure_s*hz/size),window
+
+
 def collect(cell,d,identity):
     hz,block,layout,count,mode,variant,kind=cell
     d.mkdir()
-    live=kind=="real-time"
-    size=block or 64
-    warm=math.ceil(10*hz/size) if live else 0
-    periods=warm+math.ceil(60*hz/size) if live else math.ceil(26*hz/size)
+    warm,periods,window=periods_for(cell,identity)
     result=dict(cell=cell,passed=False)
     try:
+        env=dict(os.environ,CUMULUS_MATRIX_SECONDS="%d,%d"%tuple(identity.get("seconds",(10,60))))
         with (d/"host.log").open("w") as log:
             subprocess.run([HOST,BUNDLE,"matrix",*map(str,cell),d],stdout=log,stderr=subprocess.STDOUT,
-                           check=True,timeout=110)
+                           check=True,timeout=110,env=env)
         info=json.loads((d/"capture.json").read_text())
-        if (info["periods"]!=periods or info["frames_compared"]!=26*hz
+        if (info["periods"]!=periods or info["frames_compared"]!=window*hz
                 or info["latency"]!=round(.004*hz) or info["cell"]!=list(cell)
                 or len(info["measured"])!=count or any(len(pair)!=2 or
                    any(abs(x-info["latency"])>1 for x in pair) for pair in info["measured"])
@@ -146,7 +177,7 @@ def collect(cell,d,identity):
     return result
 
 
-def run(output,selection,workers):
+def run(output,selection,workers,seconds=(10,60)):
     output.mkdir(parents=True)
     cache=(ROOT/"build/CMakeCache.txt").read_text().splitlines()
     if not all(k in cache for k in ("CMAKE_BUILD_TYPE:STRING=Release","CUMULUS_EVENT_PROFILE:BOOL=OFF",
@@ -154,7 +185,7 @@ def run(output,selection,workers):
         raise ValueError("Expected uninstrumented Release")
     identity=dict(candidate=digest(BINARY),host=digest(HOST),workers=workers,
                   machine=subprocess.check_output(["uname","-msr"],text=True).strip(),
-                  cases=selection,started=time.time(),sources=material(output))
+                  cases=selection,seconds=list(seconds),started=time.time(),sources=material(output))
     (output/"manifest.json").write_text(json.dumps(identity,indent=2))
     def trial(cell):
         return collect(cell,output/key(cell),identity)
@@ -163,7 +194,7 @@ def run(output,selection,workers):
         group=[c for c in selection if c[-1]==kind and bool(c[1])==nominal]
         # No offline throughput work can overlap a paced cell. Limit
         # concurrency for the short splits with microsecond deadlines.
-        limit=workers if nominal and kind=="real-time" else min(workers,4)
+        limit=workers if nominal and kind=="real-time" else 4 if kind=="offline" else min(workers,4)
         with ThreadPoolExecutor(max_workers=limit) as pool:
             for r in pool.map(trial,group):
                 i+=1
@@ -184,16 +215,14 @@ def late_causes(raw,sides):
     return counts
 
 
-def replay(output,cell,row):
+def replay(output,cell,row,identity):
     d=output/key(cell)
     info=json.loads((d/"capture.json").read_text())
     if any(row[k]!=value for k,value in info.items()):
         raise ValueError(f"Changed capture: {cell}")
     hz,block,_,count,_,_,kind=cell
     live=kind=="real-time"
-    size=block or 64
-    warm=math.ceil(10*hz/size) if live else 0
-    periods=warm+math.ceil((60 if live else 26)*hz/size)
+    warm,periods,_=periods_for(cell,identity)
     if (info["periods"]!=periods or row["warmup_periods"]!=warm
             or info["latency"]!=round(hz*.004) or len(info["measured"])!=count
             or any(len(pair)!=2 or any(abs(v-info["latency"])>1 for v in pair)
@@ -210,6 +239,9 @@ def replay(output,cell,row):
                 yield dict(cell=key(cell),rate=hz,frames=part["frames"],side=side,
                            scope=scope,kind=kind,passed_cell=row["passed"],
                            **causes,**metrics)
+    for scope,metrics in row.get("period",{}).items():
+        yield dict(cell=key(cell),rate=hz,side="period",scope=scope,kind=kind,
+                   passed_cell=row["passed"],**causes,**metrics)
 
 
 def audit(output,verify=False):
@@ -238,7 +270,7 @@ def audit(output,verify=False):
                 mismatches.append(cell)
     if verify:
         records=[entry for cell,row in rows.items() if "audio" in row
-                 for entry in replay(output,cell,row)]
+                 for entry in replay(output,cell,row,manifest)]
         with (output/"measurements.csv").open("w",newline="") as stream:
             fields=list(dict.fromkeys(k for r in records for k in r))
             writer=csv.DictWriter(stream,fieldnames=fields)
@@ -263,6 +295,8 @@ if __name__=="__main__":
     parser.add_argument("--group",choices=["nominal","splits"])
     parser.add_argument("--retry",type=Path)
     parser.add_argument("--audit",action="store_true")
+    parser.add_argument("--seconds",default="10,60",
+                        help="warm-up,measured seconds per real-time cell (owner's short profile: 2,10)")
     args=parser.parse_args()
     if args.audit:
         sys.exit(int(not audit(args.output,verify=True)))
@@ -279,4 +313,7 @@ if __name__=="__main__":
         parser.error("Empty selection")
     # Separate timing from unpaced throughput, with the most demanding rate first.
     cells_to_run.sort(key=lambda c:(c[-1]=="offline",not c[1],-c[0],c[1],-c[4]))
-    sys.exit(int(not run(args.output.resolve(),cells_to_run,args.workers)))
+    seconds=tuple(int(v) for v in args.seconds.split(","))
+    if len(seconds)!=2 or min(seconds)<1:
+        parser.error("Expected --seconds warm,measure")
+    sys.exit(int(not run(args.output.resolve(),cells_to_run,args.workers,seconds)))

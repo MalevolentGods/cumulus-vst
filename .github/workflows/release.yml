@@ -1,0 +1,134 @@
+# Builds the Cumulus VST3 for macOS and Windows from a version tag.
+#
+#   vX.Y.Z-PRE.N  -> draft pre-release. N starts at 1 and must follow the
+#                    previous vX.Y.Z-PRE.(N-1) tag.
+#   vX.Y.Z        -> published final release.
+#
+# X.Y.Z must match project(Cumulus VERSION ...) in CMakeLists.txt.
+# This workflow only builds and packages. Qualification (tools/validate.py
+# full and release profiles) still runs on the designated Mac and on Zeus.
+name: Release
+
+on:
+  push:
+    tags:
+      - "v[0-9]*"
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-${{ github.ref_name }}
+  cancel-in-progress: false
+
+jobs:
+  prepare:
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.tag.outputs.version }}
+      prerelease: ${{ steps.tag.outputs.prerelease }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - id: tag
+        name: Check tag format, pre-release order and project version
+        env:
+          TAG: ${{ github.ref_name }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if [[ "$TAG" =~ ^v([0-9]+\.[0-9]+\.[0-9]+)(-PRE\.([1-9][0-9]*))?$ ]]; then
+            version="${BASH_REMATCH[1]}"
+            pre="${BASH_REMATCH[3]}"
+          else
+            echo "::error::Tag $TAG must be vX.Y.Z or vX.Y.Z-PRE.N (N starting at 1)"
+            exit 1
+          fi
+          project=$(sed -nE 's/^project\(Cumulus VERSION ([0-9]+\.[0-9]+\.[0-9]+).*/\1/p' CMakeLists.txt)
+          if [[ "$project" != "$version" ]]; then
+            echo "::error::Tag version $version does not match CMakeLists.txt version $project"
+            exit 1
+          fi
+          if git rev-parse -q --verify "refs/tags/v$version" >/dev/null && [[ -n "$pre" ]]; then
+            echo "::error::v$version is already released; bump the version for a new pre-release"
+            exit 1
+          fi
+          if [[ -n "$pre" && "$pre" -gt 1 ]]; then
+            previous="v$version-PRE.$((pre - 1))"
+            if ! git rev-parse -q --verify "refs/tags/$previous" >/dev/null; then
+              echo "::error::$TAG must follow $previous"
+              exit 1
+            fi
+          fi
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            echo "::error::A release for $TAG already exists"
+            exit 1
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "prerelease=$([[ -n "$pre" ]] && echo true || echo false)" >> "$GITHUB_OUTPUT"
+
+  build:
+    needs: prepare
+    strategy:
+      fail-fast: true
+      matrix:
+        include:
+          - os: macos-latest
+            platform: macos-arm64
+          - os: windows-latest
+            platform: windows-x64
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Configure (fetches the pinned SDK and reference sources)
+        shell: bash
+        run: |
+          if [[ "$RUNNER_OS" == "Windows" ]]; then
+            cmake -S . -B build -G "Visual Studio 17 2022" -A x64 -T v143
+          else
+            cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
+          fi
+      - name: Build
+        run: cmake --build build --config Release --target Cumulus --parallel 4
+      - name: Package (macOS)
+        if: runner.os == 'macOS'
+        run: |
+          mkdir -p dist
+          ditto -c -k --keepParent build/scan/Cumulus.vst3 "dist/Cumulus-${GITHUB_REF_NAME}-${{ matrix.platform }}.zip"
+      - name: Package (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force dist | Out-Null
+          Compress-Archive -Path build/scan/Cumulus.vst3 -DestinationPath "dist/Cumulus-$env:GITHUB_REF_NAME-${{ matrix.platform }}.zip"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.platform }}
+          path: dist/*.zip
+          if-no-files-found: error
+
+  release:
+    needs: [prepare, build]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+      - name: Checksums
+        run: cd dist && sha256sum *.zip > SHA256SUMS.txt
+      - name: Create release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          if [[ "${{ needs.prepare.outputs.prerelease }}" == "true" ]]; then
+            gh release create "$TAG" dist/* --repo "$GITHUB_REPOSITORY" --verify-tag \
+              --draft --prerelease --generate-notes --title "Cumulus $TAG"
+          else
+            gh release create "$TAG" dist/* --repo "$GITHUB_REPOSITORY" --verify-tag \
+              --latest --generate-notes --title "Cumulus $TAG"
+          fi
