@@ -30,7 +30,7 @@ item.
 Cumulus is an audio effect: put it on an audio track, a bus or a return. A
 fresh instance is audible straight away, with no preset or notes needed.
 
-## The window
+## The Window
 
 ### History
 

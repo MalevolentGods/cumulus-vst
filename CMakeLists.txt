@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.25)
-project(Cumulus VERSION 0.3.0 LANGUAGES C CXX)
+project(Cumulus VERSION 0.4.1 LANGUAGES C CXX)
 if(APPLE)
     enable_language(OBJCXX)
 endif()
