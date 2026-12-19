@@ -15,6 +15,12 @@
 
 - add support for windows builds
 
+## v0.4.2 (2026-12-19)
+
+### Refactor
+
+- remove panel subheaders
+
 ## v0.4.1 (2026-12-19)
 
 ### Fix
