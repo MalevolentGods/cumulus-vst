@@ -15,6 +15,18 @@
 
 - add support for windows builds
 
+## v0.4.0 (2026-12-19)
+
+### Feat
+
+- add reverse and percussive grain shapes
+- add tape character and safer feedback
+- add tempo sync and per-grain randomness
+
+### Fix
+
+- updates based on peer review feedback
+
 ## v0.3.0 (2026-12-19)
 
 ### Feat
