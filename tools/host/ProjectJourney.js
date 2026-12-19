@@ -60,7 +60,10 @@ async function runProject({host, folder, id, other, phase, wait, requireOK, resu
         await action("release",745,42);
         await click(176,98);
         await click(642,42);
-        await wait(490);
+        // Touch mode returns the Freeze lane to its old value on release, so
+        // the capture resumes for a moment. Keep playing past one capture
+        // length (1.02 s) so the held audio is contiguous, not spliced.
+        await wait(1250);
         await get().stop();
         await wait(450);
         await close();

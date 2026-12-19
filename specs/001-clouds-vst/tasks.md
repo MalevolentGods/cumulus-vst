@@ -340,6 +340,18 @@ The editor test covers both paths (`artifacts/red/editor-presets.log` is the
 failure before the change). The publisher is now Malevolent Gods. The Windows
 build also writes a single-file `build/dist/Cumulus.vst3` for release.
 
+### Intermittent host recall check, December 19
+
+One Mac host run failed "Missing source tag 330 Hz in active". The journey's last
+Freeze click is recorded in touch mode. On release, OpenStudio returns the Freeze
+lane to 0, so Freeze drops for 1–25 blocks and capture resumes for about 0.6 s.
+That is less than one capture length, so the held audio joins two recordings with
+a time gap. Every retained run since December 17 shows this. The tag check failed
+only when the gap's phase offset cancelled the tone. The plug-in followed its
+automation correctly. `ProjectJourney.js` now plays 1.25 s after the click, so
+the capture refills completely (1.28–1.39 s measured). Five consecutive host
+runs passed.
+
 ```text
 Setup → Foundation → US1 → US2 → US3 → US4 → Qualification
                     └───────────↑
