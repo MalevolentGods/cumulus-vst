@@ -70,7 +70,7 @@ void motionModule(const VST3::Hosting::PluginFactory& factory,const VST3::Hostin
         VERIFY(stopped>=5 && stopped<=7);
     }
 
-    // Sync and scatter survive a state round trip (version 2).
+    // Sync and scatter survive a state round trip.
     {
         Clocked r(factory,info,48000);
         r.point(113,1); r.point(114,.9); r.point(115,.2); r.point(116,.75);
@@ -80,7 +80,7 @@ void motionModule(const VST3::Hosting::PluginFactory& factory,const VST3::Hostin
         VERIFY(component->getState(saved)==kResultOk);
         int64 size=0;
         saved->seek(0,IBStream::kIBSeekEnd,&size);
-        VERIFY(size==16+2+3+72+4+1+24);
+        VERIFY(size==16+2+3+72+4+1+24+16);
         Clocked other(factory,info,48000);
         FUnknownPtr<IComponent> second(other.provider->getComponentPtr());
         saved->seek(0,IBStream::kIBSeekSet,nullptr);

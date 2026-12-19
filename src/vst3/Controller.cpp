@@ -29,6 +29,12 @@ tresult Controller::initialize(FUnknown* host) {
         param->setPrecision(1);
         parameters.addParameter(param);
     }
+    // Tape character and Feedback boost, off at zero.
+    for(auto [name,id]:{std::pair{STR16("Tape"),117},std::pair{STR16("Feedback Boost"),118}}) {
+        auto param=new RangeParameter(name,ParamID(id),STR16("%"),0,100,0);
+        param->setPrecision(1);
+        parameters.addParameter(param);
+    }
     return kResultOk;
 }
 }
@@ -41,6 +47,8 @@ void Controller::synchronize(const Display& d) {
     setParamNormalized(112,d.bypass);
     setParamNormalized(113,d.sync);
     for(int i=0;i<3;++i) setParamNormalized(114+i,d.scatter[i]);
+    setParamNormalized(117,d.tape);
+    setParamNormalized(118,d.boost);
     setDirty(true);
     if(componentHandler) componentHandler->restartComponent(kParamValuesChanged);
 }

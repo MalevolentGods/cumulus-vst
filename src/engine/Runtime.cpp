@@ -32,6 +32,7 @@ void Runtime::Impl::initialize(uint32_t seed) {
     }
     diffuser.Init(diffusion);
     reverb.Init(space);
+    tape.init(seed);
 }
 void Runtime::changeMode(unsigned mode) {
     if(mode==impl->mode) return;

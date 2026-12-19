@@ -85,9 +85,10 @@ there is another limiter in front of the reverb. Feedback can be pushed to
 three times unity, into self-oscillation, without running away.
 
 **In Cumulus.** Add a limiter and soft clipper inside the feedback loop and a
-limiter ahead of the reverb, then extend the Feedback range so the top of the
-dial reaches controlled self-oscillation. The existing range keeps its sound
-up to where Clouds would start to clip, so old projects play the same.
+limiter ahead of the reverb, and a **Feedback boost** control that raises the
+loop gain up to three times into controlled self-oscillation. Feedback itself
+keeps its released range and mapping, so old projects and automation play the
+same; at zero boost the new stages are skipped entirely.
 
 ## 5. Reverse and percussive grains
 
@@ -108,9 +109,9 @@ center reverse. Granular only.
 4. Safer feedback.
 5. Reverse and percussive grains.
 
-Items 1 and 2 are built (December 19, uncommitted at the time of writing).
-Together they add four parameters and component state version 2. Items 3–5
-follow once those are in use.
+Items 1 and 2 are built (December 19). Together they add four parameters and
+component state version 2. Items 3 and 4 followed the same day (parameters
+117 and 118, state version 3). Item 5 is next.
 
 ## What changes for 1 and 2
 
@@ -157,3 +158,30 @@ Built as described above, with these specifics:
 - **Tests.** New `motion` (core) and `module_motion` (built bundle) cases;
   scheduler, state, preset-file, module-contract and editor tests extended;
   OpenStudio host checks updated for 17 parameters and the 122-byte state.
+
+## Status of 3 and 4 (December 19)
+
+- **Tape (117).** 0–100 %, zero is clean and bit-identical. On the wet signal
+  of every mode: wow (about half a hertz, up to 2.5 ms deep, its depth slowly
+  wandering from a seeded random source) and flutter (7 Hz, 0.12 ms) through a
+  short modulated delay that is zero at zero Tape, so turning it up never
+  jumps, then a lowpass from 12 kHz down to 4 kHz. In the feedback loop it
+  blends in soft saturation. At full a 1 kHz tone wanders by about 20 cents.
+- **Feedback boost (118).** 0–100 %, zero is off and bit-identical. Raises the
+  loop gain up to three times. A peak limiter (instant attack, smooth release)
+  and a hard-bounded soft clip hold the loop, and a second limiter keeps the
+  signal into the reverb under full scale. Measured in Stretch with the input
+  stopped: plain Feedback 0.6 dies away, with full boost it rings on; at
+  Feedback 1 Clouds' own loop overshoots full scale (peak 1.12), with boost it
+  stays at 0.95.
+- **Why a separate boost control.** Extending Feedback's own range would
+  change the sound of released projects and automation at the top of the dial,
+  which the project rules forbid.
+- **Editor.** Boost and Tape sit in the Atmosphere panel beside Feedback and
+  Reverb (six smaller dials; "Stereo spread" is labelled "Spread").
+- **Presets.** Worn Cassette (Looping Delay, Tape 75 %) and Endless Bloom
+  (Stretch, Feedback 85 % with 70 % boost), 15 in total.
+- **Tests.** New `character` (core) and `module_character` (built bundle)
+  cases; scheduler, state (version 3 fixtures and migrations), preset-file,
+  module-contract and editor tests extended; OpenStudio host checks updated
+  for 19 parameters and the 138-byte state.

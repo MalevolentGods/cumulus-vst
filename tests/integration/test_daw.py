@@ -40,7 +40,7 @@ class ProjectTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 delivered(self.lanes,bad)
         with self.assertRaises(ValueError):
-            delivered(self.lanes,points+[(100,117,0)])
+            delivered(self.lanes,points+[(100,119,0)])
         with self.assertRaises(ValueError):
             delivered(self.lanes,[(t+256,p,v) for t,p,v in points])
 

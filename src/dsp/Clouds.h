@@ -4,6 +4,7 @@
 #include "engine/Quality.h"
 #include "engine/Timing.h"
 #include "engine/Motion.h"
+#include "Character.h"
 #include "clouds/dsp/looping_sample_player.h"
 #include "clouds/dsp/wsola_sample_player.h"
 #include "clouds/dsp/fx/pitch_shifter.h"
@@ -42,6 +43,8 @@ struct Runtime::Impl {
     float diffusion[2048];
     uint16_t space[16384];
     stmlib::Svf filter[2];
+    Tape tape;
+    Limiter loopLimit{.8f},reverbLimit{.95f};
     clouds::FloatFrame input[32],output[32],feedback[32];
     float freezeLevel,blend;
     std::array<float,512> peaks;
@@ -53,7 +56,7 @@ struct Runtime::Impl {
     void play(const RenderControls&,const Presses&,bool frozen,bool gate,const Presses* grid);
     void stretch(const clouds::Parameters&);
     void loop(const clouds::Parameters&);
-    void inject(float,bool);
+    void inject(const RenderControls&,bool);
     void effects(const RenderControls&,bool);
 };
 }

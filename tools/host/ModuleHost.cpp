@@ -36,7 +36,7 @@ static void render(PlugProvider& provider,const std::filesystem::path& root,int 
     for(auto dir:{kInput,kOutput}) CHECK(component->activateBus(kAudio,dir,0,true)==kResultOk);
     HostProcessData data;
     CHECK(data.prepare(*component,block,kSample32));
-    ParameterChanges events(17);
+    ParameterChanges events(19);
     data.inputParameterChanges=&events;
     CHECK(component->setActive(true)==kResultOk);
     CHECK(audio->setProcessing(true)==kResultOk);
@@ -163,8 +163,9 @@ int main(int argc,char** argv) try {
             ++found;
             continue;
         }
-        if(std::string_view(argv[2])=="motion") {
-            motionModule(factory,info);
+        if(std::string_view(argv[2])=="motion" || std::string_view(argv[2])=="character") {
+            if(std::string_view(argv[2])=="motion") motionModule(factory,info);
+            else characterModule(factory,info);
             ++found;
             continue;
         }

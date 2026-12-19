@@ -53,6 +53,23 @@ int main() {
     require(!decodePreset(text + "pitchscatter 1.5\n"));
     require(!decodePreset(text + "sync 2\n"));
 
+    // Tape and Feedback boost round trip; older files load with both at zero.
+    PresetValues worn{1, sound.values, false, {.5, .5, .5}, .65, .25};
+    auto character = decodePreset(encodePreset(worn));
+    require(character && character->tape == .65 && character->boost == .25);
+    std::string plain;
+    for (size_t at = 0; at < text.size();) {
+        auto end = text.find('\n', at) + 1;
+        auto line = text.substr(at, end - at);
+        if (line.rfind("tape", 0) && line.rfind("boost", 0)) plain += line;
+        at = end;
+    }
+    auto untouched = decodePreset(plain);
+    require(text.find("tape 0") != std::string::npos && plain.find("tape") == std::string::npos);
+    require(untouched && untouched->tape == 0 && untouched->boost == 0);
+    require(!decodePreset(text + "tape -0.1\n"));
+    require(!decodePreset(text + "boost nan\n"));
+
     // An empty or missing folder lists nothing; saving creates it.
     require(scanUserPresets(folder).empty());
     require(saveUserPreset(folder, "b second", sound, false) == SaveResult::Saved);

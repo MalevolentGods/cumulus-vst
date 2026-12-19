@@ -3,7 +3,8 @@
 
 namespace cumulus {
 // Factory presets set the mode, the nine dials (normalized, same order as
-// the parameters 100–108), Sync and scatter. They never change quality,
+// the parameters 100–108), Sync, scatter, Tape and Feedback boost. They never
+// change quality,
 // Freeze or held audio.
 struct Preset {
     const char* name;
@@ -12,6 +13,8 @@ struct Preset {
     // Tempo sync and Position, Size and Pitch scatter (parameters 113–116).
     bool sync=false;
     std::array<double,3> scatter{.5,.5,.5};
+    // Tape and Feedback boost (parameters 117 and 118).
+    double tape=0,boost=0;
 };
 
 // Pitch is −48…+48 st, so .5 is unison and each semitone is 1/96.
@@ -33,6 +36,9 @@ inline constexpr Preset presets[]={
     {"Tempo Stutter",     0,{.15,.25,semitones(0),  .15,.30,.60,.70,.15,.20},true},
     {"Scattered Light",   0,{.40,.50,semitones(12), .80,.65,.60,.90,.30,.60},false,{.85,.70,.80}},
     {"Wandering Echo",    2,{.35,.50,semitones(0),  .30,.40,.45,.50,.50,.30},false,{.20,.50,.35}},
+    // A worn cassette echo, and a loop that rings on by itself.
+    {"Worn Cassette",     2,{.40,.55,semitones(0),  .30,.30,.45,.45,.60,.20},false,{.50,.50,.50},.75},
+    {"Endless Bloom",     1,{.45,.70,semitones(0),  .50,.55,.70,.70,.85,.45},false,{.50,.50,.50},.25,.70},
 };
 inline constexpr int presetCount=int(std::size(presets));
 }

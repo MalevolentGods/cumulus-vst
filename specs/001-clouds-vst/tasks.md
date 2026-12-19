@@ -163,6 +163,10 @@ and the version 1 compatibility corpus still replays bit-exactly. Mac fast
 and host profiles pass. A version 2 compatibility corpus is still needed
 before release (T071).
 
+Later the same day: Tape (117) and Feedback boost (118), component state
+version 3. Version 1 still replays bit-exactly; Mac fast and host and Zeus
+fast profiles pass. The release corpus (T071) should be cut at version 3.
+
 ### Qualification checkpoint, December 17
 
 T063 remains open. The Mac identity matches and Zeus now has the approved

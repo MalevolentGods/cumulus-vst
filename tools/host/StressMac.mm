@@ -38,8 +38,8 @@ void prepare(Rig& r,int k,int block,const std::vector<float>& source) {
     d.numSamples=64;
     d.inputs[0].silenceFlags=d.outputs[0].silenceFlags=0;
     r.events.clearQueue();
-    // All 17 public lanes, including Sync and scatter (113–116).
-    for(int lane=0;lane<17;++lane) {
+    // All 19 public lanes, including Sync, scatter, Tape and boost (113–118).
+    for(int lane=0;lane<19;++lane) {
         int32 index;
         auto q=r.events.addParameterData(100+lane,index);
         VERIFY(q);

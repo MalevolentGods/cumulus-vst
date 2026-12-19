@@ -115,7 +115,7 @@ def run(root):
     if not {"external_fx_catalog_identity","external_track_fx_changed_knob_round_trip",
             "external_track_fx_state_round_trip"}<=external.keys() or set(external.values())!={"pass"}:
         raise ValueError("External FX checks missing or failed")
-    if results["parameter_ids"]!=list(map(str,range(100,117))):
+    if results["parameter_ids"]!=list(map(str,range(100,119))):
         raise ValueError("Unexpected parameter identities")
     if proc.returncode or results["failed"]:
         raise ValueError(f'OpenStudio export suite failed {len(results["failed"])} checks')
@@ -188,9 +188,10 @@ def verify_live(root):
     state=ElementTree.fromstring(raw[8:].rstrip(b"\0"))
     blob=juce_bytes(state.findtext("IComponent"))
     params={int(p.get("id")):float(p.get("value")) for p in state.findall("OpenStudioHostParameters/Parameter")}
-    # Component state version 2 (Sync and scatter added after the nine dials).
-    if (len(blob)!=122 or blob[:8]!=b"CMLS\x02\0\0\0" or
-        struct.unpack_from("<II",blob,8)!=(106,zlib.crc32(blob[16:])) or
+    # Component state version 3 (Sync, scatter, Tape and Feedback boost after
+    # the nine dials).
+    if (len(blob)!=138 or blob[:8]!=b"CMLS\x03\0\0\0" or
+        struct.unpack_from("<II",blob,8)!=(122,zlib.crc32(blob[16:])) or
         blob[16]!=params[112] or params[112]!=1 or struct.unpack_from("<d",blob,21)[0]!=params[100]
         or params[100]!=0):
         raise ValueError("Controller and saved component disagree")
@@ -199,7 +200,7 @@ def verify_live(root):
         raise ValueError("Partial trace")
     stats=trace_summary(trace)
     edits={pid:value for _,pid,_,value in stats["points"]}
-    if (not set(range(100,113))<=set(edits)<=set(range(100,117)) or abs(edits[100]-.709)>1e-6 or edits[112]!=0
+    if (not set(range(100,113))<=set(edits)<=set(range(100,119)) or abs(edits[100]-.709)>1e-6 or edits[112]!=0
         or stats["bypass_calls"] or stats["block_sizes"]!=[256]):
         raise ValueError("Unexpected live settings")
     logs=[(root/name).read_text() for name in ("recall.log","trace-host.log")]
@@ -432,7 +433,7 @@ def verify_session(root,phase,plugin,result):
         or fx["name"]!="Cumulus" or fx["bypassed"] or fx["runtimeFault"]):
         raise ValueError("Wrong live plug-in")
     params=result["params"]
-    if [int(v["hostParamId"]) for v in params]!=list(range(100,117)):
+    if [int(v["hostParamId"]) for v in params]!=list(range(100,119)):
         raise ValueError("Wrong host parameters")
     if phase not in ("insert","held","print","candidate") and (params[0]["value"]!=.625 or params[12]["value"]!=1):
         raise ValueError("Wrong reopened values")
@@ -563,8 +564,8 @@ def verify_project(root,track_id,identifier):
     state=ElementTree.fromstring(juce_bytes(track["trackFXStates"][0])[8:].rstrip(b"\0"))
     blob=juce_bytes(state.findtext("IComponent"))
     params={int(p.get("id")):float(p.get("value")) for p in state.findall("OpenStudioHostParameters/Parameter")}
-    if (len(blob)!=122 or blob[:8]!=b"CMLS\x02\0\0\0" or
-        struct.unpack_from("<II",blob,8)!=(106,zlib.crc32(blob[16:])) or
+    if (len(blob)!=138 or blob[:8]!=b"CMLS\x03\0\0\0" or
+        struct.unpack_from("<II",blob,8)!=(122,zlib.crc32(blob[16:])) or
         blob[16]!=1 or params[112]!=1 or struct.unpack_from("<d",blob,21)[0]!=.625 or params[100]!=.625):
         raise ValueError("Saved component and host edits disagree")
     with wave.open(str(root/"input.wav")) as source:
@@ -658,7 +659,7 @@ def history_state(root,name):
     raw=juce_bytes(json.loads((root/(name+".json")).read_text())["data"])
     xml=ElementTree.fromstring(raw[8:].rstrip(b"\0"))
     blob=juce_bytes(xml.findtext("IComponent"))
-    if blob[:8]!=b"CMLS\2\0\0\0" or struct.unpack_from("<II",blob,8)!=(len(blob)-16,zlib.crc32(blob[16:])):
+    if blob[:8]!=b"CMLS\3\0\0\0" or struct.unpack_from("<II",blob,8)!=(len(blob)-16,zlib.crc32(blob[16:])):
         raise ValueError("Malformed native state")
     params={int(p.get("id")):float(p.get("value")) for p in xml.findall("OpenStudioHostParameters/Parameter")}
     for index,value in enumerate(struct.unpack_from("<9d",blob,21)):
@@ -674,12 +675,12 @@ def verify_history(root):
     result=json.loads((root/"history.json").read_text())
     lanes=compare_lanes(result["beforeLanes"],result["afterLanes"])
     saved=history_state(root,"marked")
-    # State v2: each sound is 104 bytes before its capture (Sync and scatter).
-    if (len(saved)!=261816 or saved[17]!=1 or saved[18:130917]!=saved[130917:] or
+    # State v3: each sound is 120 bytes before its capture.
+    if (len(saved)!=261848 or saved[17]!=1 or saved[18:130933]!=saved[130933:] or
         any(history_state(root,label)!=saved for label in ("recalled0","recalled1","canceled"))):
         raise ValueError("Held audio or settings changed")
     reset=history_state(root,"reset")
-    if reset[20] or reset[122:]!=saved[130917:] or reset[17]!=1:
+    if reset[20] or reset[138:]!=saved[130933:] or reset[17]!=1:
         raise ValueError("Reset lost the mark")
     rows=(root/"history.log").read_text().splitlines()
     trace=trace_summary(rows[rows.index("CMLS_BEGIN"):])
@@ -729,7 +730,7 @@ def verify_history(root):
     freq=tag(hit,32000)
     if tag(wet,44100)!=freq:
         raise ValueError("Wrong wet hit")
-    evidence=dict(lanes=lanes,recalls=recalls,held_sha256=hashlib.sha256(saved[133:130917]).hexdigest(),
+    evidence=dict(lanes=lanes,recalls=recalls,held_sha256=hashlib.sha256(saved[149:130933]).hexdigest(),
                   selected_hz=freq,duration_ms=[h[10],v[10]],frames=trace["frames"],
                   diagnostic=digest(root/"Cumulus.vst3/Contents/MacOS/Cumulus"))
     (root/"history-summary.json").write_text(json.dumps(evidence,indent=2))

@@ -18,7 +18,7 @@ import zlib
 
 ROOT=Path(__file__).resolve().parents[1]
 BASE=ROOT/"tests/compat"
-VERSION=2
+VERSION=3
 HOST=ROOT/"build"/("module_host.exe" if os.name=="nt" else "module_host")
 MODULE=ROOT/"build/scan/Cumulus.vst3"
 NAMES="Position Size Pitch Density Texture Dry/Wet Stereo_Spread Feedback Reverb Freeze Trigger Mode Bypass".split()
@@ -31,30 +31,41 @@ IDENTITY_V1=dict(processor="7044BEB7-D998-44DD-80E7-D12F065A7357",
               normalization="Clamp [0,1]. Round discrete ties upward. Pitch = 96*x - 48 semitones.",
               modes=["Granular","Stretch","Looping Delay","Spectral"],
               spectral_limit=2**29,rate=44100,channels=2,format="float32le")
-# Version 2 adds tempo sync and per-grain scatter (BEADS_UPDATE.md).
-IDENTITY=dict(IDENTITY_V1,parameters=IDENTITY_V1["parameters"]+
+# Version 2 adds tempo sync and per-grain scatter, version 3 Tape and
+# Feedback boost (BEADS_UPDATE.md).
+IDENTITY_V2=dict(IDENTITY_V1,parameters=IDENTITY_V1["parameters"]+
               [dict(id=113,name="Sync",default=0,steps=1)]+
               [dict(id=114+i,name=name+" Scatter",default=.5,steps=0)
                for i,name in enumerate(("Position","Size","Pitch"))])
+IDENTITY=dict(IDENTITY_V2,parameters=IDENTITY_V2["parameters"]+
+              [dict(id=117,name="Tape",default=0,steps=0),
+               dict(id=118,name="Feedback Boost",default=0,steps=0)])
+# Bytes before each sound's capture length, by version.
+HEADER={1:75,2:100,3:116}
 
 
 def identity(version):
-    return IDENTITY_V1 if version==1 else IDENTITY
+    return {1:IDENTITY_V1,2:IDENTITY_V2}.get(version,IDENTITY)
 
 
 def upgrade(state,version):
-    """Current-version stream for a valid older one: Sync off, scatter centered."""
+    """Current-version stream for a valid older one: Sync off, scatter
+    centered, Tape and Feedback boost at zero."""
     if version==VERSION:
         return state
-    assert version==1 and state[:8]==b"CMLS\1\0\0\0"
+    assert version in HEADER and state[:8]==b"CMLS"+bytes((version,0,0,0))
     payload,out=state[16:],bytearray(state[16:18])
     rest=payload[2:]
+    head=HEADER[version]
     for _ in range(1+payload[1]):
-        size,=struct.unpack_from("<I",rest,75)
-        out+=rest[:75]+b"\0"+struct.pack("<3d",.5,.5,.5)+rest[75:79+size]
-        rest=rest[79+size:]
+        size,=struct.unpack_from("<I",rest,head)
+        out+=rest[:head]
+        if version<2:
+            out+=b"\0"+struct.pack("<3d",.5,.5,.5)
+        out+=struct.pack("<2d",0,0)+rest[head:head+4+size]
+        rest=rest[head+4+size:]
     if rest:
-        raise ValueError("Trailing bytes in a version 1 stream")
+        raise ValueError(f"Trailing bytes in a version {version} stream")
     return b"CMLS"+struct.pack("<HHII",VERSION,0,len(out),zlib.crc32(out))+bytes(out)
 
 

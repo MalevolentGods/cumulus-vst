@@ -79,6 +79,8 @@ tresult Controller::setComponentState(IBStream* stream) {
     setParamNormalized(112,s->bypass);
     setParamNormalized(113,s->active.sync);
     for(int i=0;i<3;++i) setParamNormalized(114+i,s->active.scatter[i]);
+    setParamNormalized(117,s->active.tape);
+    setParamNormalized(118,s->active.boost);
     return kResultOk;
 }
 void Processor::publishDisplay(float input,float output) {
@@ -90,6 +92,8 @@ void Processor::publishDisplay(float input,float output) {
         d.values=session.active.values;
         d.scatter=session.active.scatter;
         d.sync=session.active.sync;
+        d.tape=session.active.tape;
+        d.boost=session.active.boost;
         d.mode=session.active.mode;
         d.quality=session.active.quality;
         d.bypass=session.bypass;

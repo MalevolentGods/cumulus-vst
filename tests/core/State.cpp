@@ -19,27 +19,27 @@ int main(int argc,char** argv) {
             CHECK(!result);
             ++bad;
         } else {
-            // Version 1 streams re-encode as version 2 with the Beads
-            // controls at their defaults. Version 2 streams round-trip.
+            // Version 1 and 2 streams re-encode as version 3 with the
+            // controls they lack at their defaults. Version 3 round-trips.
             auto upgraded=file.path();
             upgraded.replace_extension(".upgraded");
             auto expected=bytes;
             if(std::filesystem::exists(upgraded)) {
                 std::ifstream up(upgraded,std::ios::binary);
                 expected.assign(std::istreambuf_iterator<char>(up),{});
-                CHECK(bytes[4]==1 && expected[4]==2);
-            } else CHECK(bytes[4]==2);
+                CHECK(bytes[4]<3 && expected[4]==3);
+            } else CHECK(bytes[4]==3);
             CHECK(result && encodeState(*result,*ex)==expected);
             ++good;
             releaseSession(*result,*ex);
         }
     }
-    CHECK(good==46 && bad>=110);
+    CHECK(good==49 && bad>=110);
     std::thread reader([&]{
         for(int i=0;i<2000;++i) {
             auto pin=ex->pin();
             auto bytes=encodeState(*pin.operator->(),*ex);
-            CHECK(bytes.size()==122 && decodeState(bytes,*ex));
+            CHECK(bytes.size()==138 && decodeState(bytes,*ex));
         }
     });
     for(int i=0;i<2000;++i) {

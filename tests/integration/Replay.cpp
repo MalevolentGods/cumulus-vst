@@ -14,7 +14,7 @@ void replay(PlugProvider& provider,const std::filesystem::path& path) {
     for(auto dir:{kInput,kOutput}) VERIFY(component->activateBus(kAudio,dir,0,true)==kResultOk);
     HostProcessData data;
     VERIFY(data.prepare(*component,512,kSample32));
-    ParameterChanges changes(17);
+    ParameterChanges changes(19);
     data.inputParameterChanges=&changes;
     if(std::filesystem::exists(path.string()+".state")) {
         std::ifstream file(path.string()+".state",std::ios::binary);

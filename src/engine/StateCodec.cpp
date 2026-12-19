@@ -60,6 +60,8 @@ struct Writer {
         // Version 2: Sync and the three scatter controls.
         add(uint8_t(s.sync));
         for(double v:s.scatter) add(v);
+        // Version 3: Tape and Feedback boost.
+        add(s.tape); add(s.boost);
         if(!s.held) {add(uint32_t(0)); return true;}
         auto c=*s.held;
         auto bank=exchange.read(c);
@@ -115,6 +117,8 @@ struct Reader {
             s.sync=sync;
             for(auto& v:s.scatter) if(!get(v)||!(v>=0 && v<=1)) return false;
         }
+        if(version>=3)
+            for(double* v:{&s.tape,&s.boost}) if(!get(*v)||!(*v>=0 && *v<=1)) return false;
         uint32_t size;
         if(!get(size) || size>bytes.size()) return false;
         if(!held) return size==0;
@@ -159,7 +163,7 @@ void releaseSession(const Session& s,Exchange& exchange) {
 }
 std::vector<uint8_t> encodeState(const Session& s,const Exchange& exchange) {
     Writer w;
-    w.data={'C','M','L','S',2,0,0,0,0,0,0,0,0,0,0,0};
+    w.data={'C','M','L','S',3,0,0,0,0,0,0,0,0,0,0,0};
     w.add(uint8_t(s.bypass)); w.add(uint8_t(s.point.has_value()));
     if(!w.sound(s.active,exchange) || (s.point && !w.sound(*s.point,exchange))) return {};
     auto length=uint32_t(w.data.size()-16);
@@ -169,10 +173,10 @@ std::vector<uint8_t> encodeState(const Session& s,const Exchange& exchange) {
     return std::move(w.data);
 }
 std::optional<Session> decodeState(std::span<const uint8_t> bytes,Exchange& exchange) {
-    // Version 1 (released) and 2 (Beads controls). Older streams load with
-    // Sync off and scatter centered.
+    // Version 1 (released), 2 (Sync and scatter) and 3 (Tape and Feedback
+    // boost). Older streams load with those controls at their defaults.
     if(bytes.size()>maxStateBytes || bytes.size()<16 || std::memcmp(bytes.data(),"CMLS",4) ||
-       (bytes[4]!=1 && bytes[4]!=2) || bytes[5] || bytes[6] || bytes[7]) return {};
+       bytes[4]<1 || bytes[4]>3 || bytes[5] || bytes[6] || bytes[7]) return {};
     Reader r{bytes.subspan(8),bytes[4]};
     uint32_t length,hash;
     uint8_t bypass,point;

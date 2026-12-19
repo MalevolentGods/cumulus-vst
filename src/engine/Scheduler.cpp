@@ -44,7 +44,7 @@ void Scheduler::advance(Session& s,int offset) {
     for(int id:order) {
         auto& l=lanes[id];
         if(!l.ready) continue;
-        if(continuous(id) && offset==0) l.previous=id<9?s.active.values[id]:s.active.scatter[id-14];
+        if(continuous(id) && offset==0) l.previous=level(s.active,id);
         while(l.ready && l.next==offset) {
             apply(s,id,l.value);
             l.previous=l.value;
@@ -53,7 +53,7 @@ void Scheduler::advance(Session& s,int offset) {
         }
         if(continuous(id) && !handoff[id] && l.ready && l.before!=offset) {
             double ramp=l.previous+(l.value-l.previous)*double(offset-l.before)/(l.next-l.before);
-            (id<9?s.active.values[id]:s.active.scatter[id-14])=ramp;
+            level(s.active,id)=ramp;
         }
     }
 }

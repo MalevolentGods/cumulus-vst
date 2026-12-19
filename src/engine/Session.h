@@ -20,6 +20,9 @@ struct RenderControls {
     // scatter, normalized like parameters 113–116. Centered scatter is off.
     bool sync{};
     std::array<double,3> scatter{.5,.5,.5};
+    // State v3: Tape character and Feedback boost (parameters 117 and 118).
+    // Zero is off.
+    double tape{}, boost{};
 };
 struct Sound : RenderControls {
     std::optional<Capture> held;

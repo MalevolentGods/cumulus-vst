@@ -137,15 +137,18 @@ void editorMac(const VST3::Hosting::PluginFactory& factory,const VST3::Hosting::
         auto expectPreset=[&](int index) {
             const auto& p=cumulus::presets[index];
             std::vector<int> want{1,111,1111,-111};
-            // Presets also set Sync and the three scatter controls.
+            // Presets also set Sync, the three scatter controls, Tape and
+            // Feedback boost.
             for(int id=100;id<109;++id) {want.insert(want.end(),{id,id+1000,-id});}
-            for(int id=113;id<117;++id) {want.insert(want.end(),{id,id+1000,-id});}
+            for(int id=113;id<119;++id) {want.insert(want.end(),{id,id+1000,-id});}
             want.push_back(-1);
             VERIFY(handler.events==want);
             VERIFY(controller->getParamNormalized(111)==p.mode/3.);
             for(int i=0;i<9;++i) VERIFY(std::abs(controller->getParamNormalized(100+i)-p.values[i])<1e-9);
             VERIFY(controller->getParamNormalized(113)==p.sync);
             for(int i=0;i<3;++i) VERIFY(std::abs(controller->getParamNormalized(114+i)-p.scatter[i])<1e-9);
+            VERIFY(std::abs(controller->getParamNormalized(117)-p.tape)<1e-9);
+            VERIFY(std::abs(controller->getParamNormalized(118)-p.boost)<1e-9);
             handler.events.clear();
         };
         preset(view,5);  // Tape Stretch stays outside Spectral: no confirmation
@@ -194,6 +197,20 @@ void editorMac(const VST3::Hosting::PluginFactory& factory,const VST3::Hosting::
         // A scattered preset shows its own values.
         preset(view,10);
         expectPreset(10);
+        // Atmosphere: Boost (118) and Tape (117) sit beside Feedback and Reverb.
+        for(auto [cx,id]:{std::pair{324.,118},std::pair{492.,117}}) {
+            pointer(view,NSEventTypeLeftMouseDown,cx,630);
+            pointer(view,NSEventTypeLeftMouseDragged,cx,590);
+            pointer(view,NSEventTypeLeftMouseUp,cx,590);
+            VERIFY(handler.events.size()>=3 && handler.events.front()==id && handler.events.back()==-id);
+            VERIFY(controller->getParamNormalized(id)>.05);
+            handler.events.clear();
+        }
+        idle();
+        snapshot(view,"editor-character");
+        // A preset with Tape and boost sets both.
+        preset(view,14);
+        expectPreset(14);
         std::filesystem::remove_all(presetFolder);
         VERIFY(plug->removed()==kResultOk);
         controller->setComponentHandler(nullptr);

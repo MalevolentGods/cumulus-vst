@@ -14,6 +14,8 @@ struct PresetValues {
     // Parameters 113–116. Older files lack them: Sync off, scatter centered.
     bool sync{};
     std::array<double,3> scatter{.5,.5,.5};
+    // Parameters 117 and 118, zero in older files.
+    double tape{},boost{};
 };
 struct UserPreset {
     std::string name;
