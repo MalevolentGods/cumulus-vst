@@ -143,9 +143,9 @@ For T033–T034 exercise R7 on the live and standard stereo Granular formats ava
 - [X] T063 [P] Inventory Zeus, native Windows 11 x64 toolchain, audio device and Live edition, build, save and export capability in `artifacts/zeus/inventory.json`. Check the designated Mac identity in `artifacts/mac/inventory.json`.
 - [X] T064 [P] Document validated runner usage, evidence locations and troubleshooting in `specs/001-clouds-vst/quickstart.md` and package audited dependency notices from `THIRD_PARTY_NOTICES.md` via `cmake/Stage.cmake`.
 - [X] T065 Generate the complete plan matrix and C7 coverage in `tools/matrix.py`. Add extended validator checks, 100 load/unload cycles, leak checks, native callback traps, concurrency stress, Mac address/undefined and separate thread sanitizers and Windows address diagnostics in `cmake/Diagnostics.cmake` and `tools/host/ModuleHost.cpp`.
-- [ ] T066 Implement uninstrumented Release pacing and C6 workloads in `tools/host/Benchmark.cpp` and `tools/host/journey.py` including cold calls, warm-up, per-cell sampling, serial pairs, synchronized peaks, 30-minute stress, editor churn, saves, watchdog, tagged continuity and device dropout telemetry. Run the separate short-fragment splits from the plan at each supported rate and report each actual frame count separately.
+- [X] T066 Implement uninstrumented Release pacing and C6 workloads in `tools/host/Benchmark.cpp` and `tools/host/journey.py` including cold calls, warm-up, per-cell sampling, serial pairs, synchronized peaks, 30-minute stress, editor churn, saves, watchdog, tagged continuity and device dropout telemetry. Run the separate short-fragment splits from the plan at each supported rate and report each actual frame count separately.
 - [X] T067 Enforce every absolute and regression budget from [plan](plan.md#qualification-matrix-and-budgets) in `tools/budgets.py` including normalized p99 and worst times, memory growth, leaks, latency and separate offline throughput. Reject missing or mismatched evidence. Apply actual-frame limits to each fragment, enforce separate per-size budgets for single and paired calls and keep offline fragment results separate.
-- [ ] T068 Build the native MSVC v143 candidate on Zeus via `tools/validate.py`. Implement Live UI automation in `tools/host/live.py` for disposable Sets, Automation Arm, Arrangement Record, closed-editor replay, E5, Device Activator versus R5, save, reopen and WAV export. Retain the Set and observations.
+- [X] T068 Build the native MSVC v143 candidate on Zeus via `tools/validate.py`. ~~Implement Live UI automation in `tools/host/live.py`~~ Descoped by the owner on December 19: Windows gets the fast profile plus a manual Live smoke check (see quickstart). Full coverage runs on the Mac.
 - [ ] T069 Wire fast change checks, scheduled full runs and release aggregation into `tools/validate.py` and `ci/validate.py` with identical case manifests and preserved failure history. Verify filtered, incomplete and stale reports cannot qualify.
 - [ ] T070 Collect three clean runs per cell for new baselines, retain raw results and obtain review of medians under `tests/baselines/v1/mac-arm64/manifest.json` and `tests/baselines/v1/windows-x64/manifest.json`. Document differences before any replacement.
 - [ ] T071 Cross-load Mac and Zeus outputs in both directions via `tools/compat.py`. Verify every v1 fixture, lane and render and freeze the reviewed corpus in `tests/compat/v1/manifest.json` before release.
@@ -305,13 +305,28 @@ interactive scheduled task registered over SSH saved a disposable Set and
 exported a 44.1 kHz/16-bit stereo WAV from it. See `artifacts/zeus/inventory.json`
 and `artifacts/zeus/t063/`. The helper `run.ps1` runs a script in the desktop
 session and the scripts refuse to type unless Live owns the foreground window.
-The same mechanism is the basis for `tools/host/live.py` in T068.
+The owner later descoped Live automation from T068 (see below).
 
 The owner shortened the scheduled Mac matrix to 2 s warm-up and 10 s
 measured per real-time cell (`performance.py --seconds 2,10`, about 3.5 h).
 `matrix-mac-05-stopped` holds the first three cells of the abandoned 70 s run.
 The short sweep is `matrix-mac-06`.
 
+
+### Windows build and smoke scope, December 19
+
+The MSVC v143 build on Zeus passes the fast profile (`artifacts/zeus/t068/`).
+Windows-only fixes: Winsock for the guard checks, the guard DLL beside its test
+executables, binary stdout for reference renders, and a shared exchange bank
+size. Reduced stereo needs 2 × 65400 bytes, so the old 130784-byte bank was
+overrun by 16 bytes on save and load (`artifacts/red/capture-bank-size.log`).
+The bank is now `bankBytes` (130800), derived from the quality table. The
+held-capture format and sound are unchanged. The Ownership trap self-check is
+skipped on Windows. `callback_traps` covers detection there.
+
+The owner decided that Zeus gets manual smoke checks only, not scripted Live
+coverage. Full coverage stays on the Mac. Windows rows in T070–T072 are limited
+to the fast profile and the manual Live smoke check until the owner says otherwise.
 
 ```text
 Setup → Foundation → US1 → US2 → US3 → US4 → Qualification

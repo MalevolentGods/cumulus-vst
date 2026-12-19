@@ -159,7 +159,7 @@ bool Runtime::spectrumPending() const {return impl->spectrum.busy;}
 void Runtime::serviceSpectrum() noexcept {impl->spectrum.service();}
 unsigned Runtime::mask() const {return impl->spectrum.mask;}
 bool Runtime::saveSpectrum(std::byte* dest) const {
-    static_assert(2*(2032*4*7+4096*2)+sizeof(SpectralWork::Pending)<=130784);
+    static_assert(2*(2032*4*7+4096*2)+sizeof(SpectralWork::Pending)<=bankBytes);
     auto q=qualities[impl->quality];
     const auto& w=impl->spectrum;
     auto put=[&](const void* ptr,size_t bytes){std::memcpy(dest,ptr,bytes); dest+=bytes;};

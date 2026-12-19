@@ -27,21 +27,29 @@ void historyPilot(void* platform,const Display& d,const char* hint,const char* s
         std::fprintf(stderr,"ACTION %d %s\n",serial,action.UTF8String);
         if([action isEqualToString:@"horizontal"]) {
             auto it=std::max_element(d.bins.begin()+110,d.bins.begin()+390);
-            peak=28+678.*(it-d.bins.begin())/512;
-            pointer(view,NSEventTypeLeftMouseDown,580,179);
-            pointer(view,NSEventTypeLeftMouseDragged,peak,179);
-            pointer(view,NSEventTypeLeftMouseUp,peak,179);
+            peak=36+828.*(it-d.bins.begin())/512;
+            pointer(view,NSEventTypeLeftMouseDown,710,236);
+            pointer(view,NSEventTypeLeftMouseDragged,peak,236);
+            pointer(view,NSEventTypeLeftMouseUp,peak,236);
         } else if([action isEqualToString:@"vertical"]) {
-            pointer(view,NSEventTypeLeftMouseDown,peak,179);
-            pointer(view,NSEventTypeLeftMouseDragged,peak,151);
-            pointer(view,NSEventTypeLeftMouseUp,peak,151);
+            pointer(view,NSEventTypeLeftMouseDown,peak,236);
+            pointer(view,NSEventTypeLeftMouseDragged,peak,208);
+            pointer(view,NSEventTypeLeftMouseUp,peak,208);
         } else if([action isEqualToString:@"diagonal"]) {
-            pointer(view,NSEventTypeLeftMouseDown,550,185);
-            pointer(view,NSEventTypeLeftMouseDragged,395,143);
-            pointer(view,NSEventTypeLeftMouseUp,395,143);
+            pointer(view,NSEventTypeLeftMouseDown,674,242);
+            pointer(view,NSEventTypeLeftMouseDragged,484,200);
+            pointer(view,NSEventTypeLeftMouseUp,484,200);
         } else if([action isEqualToString:@"press"] || [action isEqualToString:@"release"]) {
             pointer(view,[action isEqualToString:@"press"]?NSEventTypeLeftMouseDown:NSEventTypeLeftMouseUp,
                     [request[@"x"] doubleValue],[request[@"y"] doubleValue]);
+        } else if([action isEqualToString:@"drag"] || [action isEqualToString:@"lower"]) {
+            // Raise or lower a dial by a fifth of its range with a vertical drag.
+            double x=[request[@"x"] doubleValue],y=[request[@"y"] doubleValue];
+            double step=[action isEqualToString:@"drag"]?-20:20;
+            pointer(view,NSEventTypeLeftMouseDown,x,y);
+            pointer(view,NSEventTypeLeftMouseDragged,x,y+step);
+            pointer(view,NSEventTypeLeftMouseDragged,x,y+2*step);
+            pointer(view,NSEventTypeLeftMouseUp,x,y+2*step);
         } else if([action isEqualToString:@"click"]) {
             clickEditor(view,[request[@"x"] doubleValue],[request[@"y"] doubleValue]);
         } else if([action isEqualToString:@"snapshot"]) {
@@ -56,6 +64,6 @@ void historyPilot(void* platform,const Display& d,const char* hint,const char* s
     }
     std::fprintf(stderr,"UI %d %llu %llu %u %u %d %d %.8f %.8f %.8f %.8f %.8f %u %.8f %.8f %.8f | %s | %s\n",
         serial,d.captured,d.marked,d.head,d.valid,d.frozen,d.point,d.values[0],d.values[1],
-        d.start,d.width,d.duration,d.count,d.output,(peak-28)/678,d.values[2],hint,previousStatus.c_str());
+        d.start,d.width,d.duration,d.count,d.output,(peak-36)/828,d.values[2],hint,previousStatus.c_str());
 }
 }

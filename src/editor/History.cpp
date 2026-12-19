@@ -1,5 +1,6 @@
 #include "History.h"
 #include "vstgui/lib/cdrawcontext.h"
+#include "vstgui/lib/cgraphicspath.h"
 #include <cmath>
 namespace cumulus {
 using namespace VSTGUI;
@@ -18,6 +19,21 @@ void History::draw(CDrawContext* ctx) {
         ctx->drawRect({left,top,right,bottom},kDrawFilled);
     };
     fill(x,y,x+w,y+h,{13,20,30,255});
+    // Two faint cloud contours behind the capture, matching the header artwork.
+    ctx->setDrawMode(kAntiAliasing);
+    ctx->setFrameColor({40,58,84,255});
+    ctx->setLineWidth(1);
+    for(int i=0;i<2;++i) {
+        if(auto path=VSTGUI::owned(ctx->createGraphicsPath())) {
+            double base=y+h*(.78+.1*i);
+            path->beginSubpath(x,base);
+            path->addBezierCurve(x+w*.11,base-h*.2,x+w*.18,base-h*.08,x+w*.25,base-h*.2);
+            path->addBezierCurve(x+w*.32,base-h*.45,x+w*.43,base-h*.4,x+w*.49,base-h*.2);
+            path->addBezierCurve(x+w*.57,base-h*.5,x+w*.66,base-h*.45,x+w*.74,base-h*.22);
+            path->addBezierCurve(x+w*.83,base-h*.38,x+w*.92,base-h*.25,x+w,base-h*.3);
+            ctx->drawGraphicsPath(path,CDrawContext::kPathStroked);
+        }
+    }
     double valid=x+w*(1.-double(data.valid)/data.capacity);
     if(data.mode==3) {
         valid=x;

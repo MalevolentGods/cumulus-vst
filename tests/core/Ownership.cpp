@@ -110,7 +110,11 @@ int main() {
         require(current->bypass==bool(current->generation&1));
     }
     writer.join();
+#ifndef _WIN32
+    // Windows probes redirect imports at link time, which clashes with the
+    // heap use here. callback_traps (guard_test) covers detection there.
     for (auto operation : {Trap::Allocate, Trap::Free, Trap::Lock, Trap::Wait,
                            Trap::File, Trap::Network, Trap::Log, Trap::LazyInit})
         require(CallbackGuard::detects(operation));
+#endif
 }

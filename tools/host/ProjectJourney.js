@@ -34,8 +34,8 @@ async function runProject({host, folder, id, other, phase, wait, requireOK, resu
         await wait(880);
         for(const key of [other,id]) {
             await open(key);
-            await click(390,38);
-            await click(88,619);
+            await click(642,42);
+            await click(643,582);
             await close();
         }
         await get().stop();
@@ -49,14 +49,17 @@ async function runProject({host, folder, id, other, phase, wait, requireOK, resu
         }
         get().setTrackAutomationWrite(id,true);
         await playing();
-        await click(390,38);
+        await click(642,42);
         await action("diagonal",0,0,330);
-        for(const [x,y] of [[225,421],[128,483],[266,546],[622,296],[535,358],[492,421],[515,483]])
-            await click(x,y);
-        await action("press",513,38);
-        await action("release",513,38);
-        await click(190,242);
-        await click(390,38);
+        // Pitch, Density, Texture, Dry/Wet, Spread, Feedback and Reverb dials.
+        // Dry/Wet starts fully wet, so it is lowered; the others are raised.
+        for(const [x,y,how] of [[450,418,"drag"],[615,418,"drag"],[780,418,"drag"],[99,622,"lower"],
+                                [220,622,"drag"],[342,622,"drag"],[463,622,"drag"]])
+            await action(how,x,y);
+        await action("press",745,42);
+        await action("release",745,42);
+        await click(176,98);
+        await click(642,42);
         await wait(490);
         await get().stop();
         await wait(450);

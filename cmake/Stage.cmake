@@ -14,6 +14,17 @@ function(cumulus_stage target)
             "${bundle}"
             "${PROJECT_BINARY_DIR}/scan/Cumulus.vst3"
         VERBATIM)
+    if(WIN32 AND target STREQUAL "Cumulus")
+        # Distribution copy: the single-file form of a VST3 on Windows (the
+        # module DLL named .vst3). Tests keep using the bundle in scan/.
+        add_custom_command(TARGET ${target} POST_BUILD
+            COMMAND "${CMAKE_COMMAND}" -E make_directory "${PROJECT_BINARY_DIR}/dist"
+            COMMAND "${CMAKE_COMMAND}" -E copy "$<TARGET_FILE:${target}>"
+                "${PROJECT_BINARY_DIR}/dist/Cumulus.vst3"
+            COMMAND "${CMAKE_COMMAND}" -E copy "${PROJECT_SOURCE_DIR}/THIRD_PARTY_NOTICES.md"
+                "${PROJECT_BINARY_DIR}/dist/THIRD_PARTY_NOTICES.md"
+            VERBATIM)
+    endif()
     if(APPLE)
         # Seal the entire private bundle after all resources are present.
         add_custom_command(TARGET ${target} POST_BUILD

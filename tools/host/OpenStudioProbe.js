@@ -144,16 +144,16 @@ async function probe({folder, phase, audio, id, other, seconds, presets, diagnos
             const stamp = event => result.pilot.push([Math.round(performance.now()-start),event]);
             await requireOK(host.openPluginEditor(...fx));
             stamp("first-view");
-            await action("click",385,619);
+            await action("click",643,662);
             stamp("reset");
             await edit(5,1);
             await play(1420);
-            await action("click",393,38);
+            await action("click",642,42);
             stamp("hold");
             await action("horizontal",0,0,510);
             await action("vertical",0,0,340);
             stamp("reshape");
-            await action("click",85,619);
+            await action("click",643,582);
             stamp("mark");
             await state("marked");
             await action("snapshot");
@@ -166,15 +166,15 @@ async function probe({folder, phase, audio, id, other, seconds, presets, diagnos
                 await edit(0,.91); await edit(2,.625);
                 await wait(160);
                 stamp("vary");
-                await action("click",230,619);
+                await action("click",643,622);
                 stamp("recover");
                 await state("recalled"+i);
             }
-            await action("click",385,619);
-            await action("click",630,619);
+            await action("click",643,662);
+            await action("click",795,662);
             await state("canceled");
-            await action("click",385,619);
-            await action("click",385,619);
+            await action("click",643,662);
+            await action("click",643,662);
             await state("reset");
             stamp("live");
             await host.setTransportPlaying(false);
@@ -190,7 +190,7 @@ async function probe({folder, phase, audio, id, other, seconds, presets, diagnos
             result.beforeLanes=lanes();
             await report();
             await play(500);
-            await action("click",230,619,2600);
+            await action("click",643,622,2600);
             await host.setTransportPlaying(false);
             result.afterLanes=lanes();
             await host.closeAllPluginWindows();
@@ -210,21 +210,22 @@ async function probe({folder, phase, audio, id, other, seconds, presets, diagnos
             await edit(5,1);
             await requireOK(host.openPluginEditor(...fx));
             await play(1260);
-            await action("click",390,38);
-            await action("click",90,616);
+            await action("click",642,42);
+            await action("click",643,582);
             await save("original");
-            await action("click",410,242);
-            await action("click",635,618);
+            await action("click",412,98);
+            await action("click",795,662);
             await save("cancelMode");
-            await action("click",390,38);
+            await action("click",642,42);
             for(let q=0;q<4;++q) {
                 if(q) {
                     await play(120);
-                    await action("click",155+q*152,697);
+                    await action("click",640,98);
+                    await action("click",640,132+33*q);
                 }
                 for(let m=0;m<4;++m) {
                     await play(100);
-                    await action("click",75+m*112,242,385);
+                    await action("click",[72,176,293,412][m],98,385);
                     if(m===0 && q!==0) {
                         // Fill the newly cleared ring before selecting a hit.
                         await wait([0,1700,3900,7210][q]);
@@ -238,18 +239,18 @@ async function probe({folder, phase, audio, id, other, seconds, presets, diagnos
                     await edit(10,1);
                     await wait(105);
                     await edit(10,0);
-                    await action("click",390,38,360);
+                    await action("click",642,42,360);
                     await host.closeAllPluginWindows();
                     await requireOK(host.openPluginEditor(...fx));
                     await wait(200);
                     const snap=await action("snapshot");
                     result.cases.push({q,m,snap});
                     await save("v"+q+"-"+m);
-                    await action("click",390,38);
+                    await action("click",642,42);
                 }
                 await report();
             }
-            await action("click",232,619,260);
+            await action("click",643,622,260);
             await save("restored");
             await host.setTransportPlaying(false);
             await host.closeAllPluginWindows();

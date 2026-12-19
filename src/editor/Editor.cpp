@@ -1,4 +1,6 @@
 #include "History.h"
+#include "Theme.h"
+#include "vstgui/lib/cviewcontainer.h"
 #include "vstgui/lib/cvstguitimer.h"
 #include <cstdio>
 #include "vstgui/lib/platform/iplatformframe.h"
@@ -7,7 +9,9 @@
 namespace cumulus {
 using namespace VSTGUI;
 namespace {
-constexpr CColor mint{126,233,205,255}, gold{255,191,115,255}, white{231,239,249,255};
+using theme::mint; using theme::gold;
+constexpr CColor white=theme::ink;
+constexpr CCoord W=900,H=790;
 constexpr const char* names[]={"Position","Size","Pitch","Density","Texture","Dry / Wet",
                                 "Stereo spread","Feedback","Reverb"};
 
@@ -21,8 +25,10 @@ class Editor final : public VSTGUIEditor, public IControlListener {
     History* history{};
     CTextLabel *extent{},*status{},*meter{};
     CTextButton *mark{},*recall{},*resetButton{},*cancel{};
-    CTextButton *modes[4]{},*qualitiesUI[4]{};
-    CTextLabel* axis{};
+    CTextButton *modes[4]{},*qualitiesUI[4]{},*qualityMenu{};
+    CViewContainer* qualityList{};
+    CTextLabel *axis{},*memo{};
+    int shownMode=-1;
     int confirmation{};
     uint64_t capture{};
     int mode{};
@@ -87,22 +93,28 @@ class Editor final : public VSTGUIEditor, public IControlListener {
                 std::snprintf(info,sizeof info,"%s%s",confirmation==b->getTag()?"Confirm ":selected?"✓  ":"",text);
                 b->setTitle(info);
             };
-            title(modes[i],modeName(i),d.mode==i);
+            title(modes[i],modeName(i),false);
             title(qualitiesUI[i],qualityName(i),d.quality==i);
+            if(shownMode!=d.mode) theme::style(modes[i],white,d.mode==i);
         }
+        shownMode=d.mode;
+        std::snprintf(info,sizeof info,"%s%s   ▾",confirmation>=220?"Confirm ":"",
+                      qualityName(confirmation>=220?confirmation-220:d.quality));
+        qualityMenu->setTitle(info);
         axis->setText(d.mode==3?"BANK POSITION   →        ↑ WARP":"← Older     POSITION     Newer →        ↑ SIZE");
         double rate=d.quality<2?32000.:16000.;
         if(d.mode==3) std::snprintf(info,sizeof info,"%u / %u banks stored   ·   %s",d.valid,d.capacity,d.gate?"Glitch held":"Hold Trigger to glitch");
         else if(d.mode==2 && d.tap) std::snprintf(info,sizeof info,"Tap %.1f ms   ·   %.2f s recorded   /   %.2f s free",1000*d.tap/rate,d.valid/rate,(d.capacity-d.valid)/rate);
         else std::snprintf(info,sizeof info,"%.2f s recorded    /    %.2f s free",d.valid/rate,(d.capacity-d.valid)/rate);
         extent->setText(info);
-        std::snprintf(info,sizeof info,"IN  %.2f%%    OUT  %.2f%%",100*d.input,100*d.output);
+        std::snprintf(info,sizeof info,"IN %.2f%%  ·  OUT %.2f%%",100*d.input,100*d.output);
         meter->setText(info);
         recall->setMouseEnabled(d.point);
         recall->setWantsFocus(d.point);
         recall->setTitle(!d.point?"No mark":confirmation==201?"Confirm recall":"Recall");
         resetButton->setTitle(confirmation==202?"Confirm reset":"Reset");
         mark->setTitle(d.point?"Replace mark":"Mark");
+        memo->setText(d.point?(d.marked?"Frozen point saved":"Live point saved"):"No mark yet");
         cancel->setVisible(confirmation || d.recovery || d.cleared || notice);
         cancel->setTitle(confirmation?"Cancel":d.recovery?"Acknowledge":"Dismiss");
         status->setText(confirmation>=210?"This clears held audio. Click the same choice to confirm or Cancel.":confirmation?"Discard the current frozen audio?":
@@ -136,7 +148,7 @@ class Editor final : public VSTGUIEditor, public IControlListener {
         auto freeze=static_cast<CTextButton*>(controls[9]);
         freeze->setTitle(frozen?"❄  Frozen":"Freeze");
         const char* advice=frozen?
-            "Frozen   /   Feedback stops recording and adds reverb.":
+            "Frozen   /   Feedback stops recording and adds reverb. Double-click Pitch for unison.":
             "Live   /   Freeze a phrase, then move Position and Size.";
         if(!frozen && d.mode==1) advice="Stretch   /   Trigger twice to set the sweep time.";
         if(!frozen && d.mode==2) advice=d.tap?"Taps override delay time.":"Free delay   /   Tap Trigger twice to sync.";
@@ -158,60 +170,98 @@ class Editor final : public VSTGUIEditor, public IControlListener {
     }
 public:
     explicit Editor(Controller& c):VSTGUIEditor(&c),owner(c) {
-        setRect(ViewRect(0,0,736,732));
+        setRect(ViewRect(0,0,int32_t(W),int32_t(H)));
         setIdleRate(50);
     }
+    int32_t getKnobMode() const override {return VSTGUI::kLinearMode;}
     bool PLUGIN_API open(void* parent,const PlatformType& type) override {
-        frame=new CFrame({0,0,736,732},this);
-        frame->setBackgroundColor({19,27,39,255});
-        frame->setFocusDrawingEnabled(true);
+        frame=new CFrame({0,0,W,H},this);
+        frame->setBackgroundColor(theme::ground);
+        frame->setFocusDrawingEnabled(false);
         owner.probe();
-        auto title=label({28,16,270,54},"C U M U L U S",white);
-        title->setFont(kNormalFontVeryBig);
-        axis=label({28,68,395,93},"← Older     POSITION     Newer →        ↑ SIZE",mint);
-        extent=label({395,68,706,93},"",white,kRightText);
-        history=new History({28,98,706,224},owner);
+        frame->addView(new theme::Contours({0,0,W,130}));
+        frame->addView(new theme::Cloud({22,16,74,68},theme::soft,true));
+        auto title=label({88,14,420,48},"CUMULUS",white);
+        title->setFont(theme::font(28,true));
+        auto subtitle=label({89,46,420,64},"G R A N U L A R   T E X T U R E   P R O C E S S O R",theme::soft);
+        subtitle->setFont(theme::font(10));
+
+        // Panels first so every control draws above them.
+        frame->addView(new theme::Panel({22,126,878,292},"","",mint));
+        frame->addView(new theme::Panel({22,304,878,496},"GRAIN","Catch a passing shape",mint));
+        frame->addView(new theme::Panel({22,508,540,712},"ATMOSPHERE","Let it drift",theme::lavender));
+        frame->addView(new theme::Panel({552,508,878,712},"MEMORY","Return to a cloud you liked",gold));
+        frame->addView(new theme::Cloud({682,521,896,735},gold,false));
+
+        axis=label({36,130,470,152},"",mint);
+        extent=label({470,130,864,152},"",theme::soft,kRightText);
+        history=new History({36,156,864,280},owner);
         frame->addView(history);
-        label({28,679,100,717},"QUALITY",mint);
+
+        const CCoord modeX[]={22,130,230,364},modeW[]={100,92,126,96};
         for(int i=0;i<4;++i) {
-            double x=28+112*i;
-            modes[i]=new CTextButton({x,229,x+108,256},this,210+i,modeName(i));
+            modes[i]=new CTextButton({modeX[i],82,modeX[i]+modeW[i],114},this,210+i,modeName(i));
             frame->addView(modes[i]);
-            x=103+152*i;
-            qualitiesUI[i]=new CTextButton({x,681,x+147,715},this,220+i,qualityName(i));
-            frame->addView(qualitiesUI[i]);
         }
-        meter=label({480,230,706,254},"",white,kRightText);
+        label({494,82,552,114},"Quality",theme::muted,kRightText)->setFont(theme::font(12));
+        qualityMenu=new CTextButton({558,82,722,114},this,230,"");
+        theme::style(qualityMenu);
+        frame->addView(qualityMenu);
+        meter=label({722,82,878,114},"",theme::muted,kRightText);
+        meter->setFont(theme::font(12));
 
         Sound defaults;
+        CColor lavender=theme::lavender;
         for(int i=0;i<9;++i) {
-            double x=i<5?28:386,y=260+(i%5)*62;
-            label({x,y,x+165,y+24},names[i],white);
-            readings[i]=label({x+167,y,x+320,y+24},"",i<5?mint:gold,kRightText);
-            auto slider=new CSlider({x,y+29,x+320,y+46},this,100+i,CPoint(0,0),320,nullptr,nullptr);
-            slider->setDrawStyle(CSlider::kDrawBack|CSlider::kDrawValue|
-                                 (i==2?CSlider::kDrawValueFromCenter:0));
-            slider->setBackColor({49,65,84,255});
-            slider->setValueColor(i<5?mint:gold);
-            slider->setDefaultValue(defaults.values[i]);
-            slider->setWantsFocus(true);
-
-            frame->addView(slider);
-            controls[i]=slider;
+            bool grain=i<5;
+            CCoord width=grain?164.8:121.5,cx=38+width*((grain?i:i-5)+.5);
+            CCoord top=grain?356:564,size=grain?84:76;
+            label({cx-width/2,top,cx+width/2,top+18},names[i],white,kCenterText)->setFont(theme::font(13));
+            auto dial=new theme::Dial({cx-size/2,top+20,cx+size/2,top+20+size},this,100+i,grain?mint:lavender,i==2);
+            dial->setDefaultValue(defaults.values[i]);
+            frame->addView(dial);
+            controls[i]=dial;
+            readings[i]=label({cx-width/2,top+22+size,cx+width/2,top+40+size},"",theme::soft,kCenterText);
+            readings[i]->setFont(theme::font(12));
         }
-        controls[9]=new CTextButton({338,19,456,56},this,109,"Freeze",CTextButton::kOnOffStyle);
-        controls[10]=trigger=new Trigger({466,19,582,56},this);
-        controls[12]=new CTextButton({592,19,706,56},this,112,"Bypass",CTextButton::kOnOffStyle);
-        for(int i:{9,10,12}) frame->addView(controls[i]);
-        auto reset=new CTextButton({386,517,706,554},this,102,"Reset pitch to unison");
-        frame->addView(reset);
-        hint=label({28,565,706,593},"",white);
-        mark=new CTextButton({28,601,163,636},this,200,"Mark");
-        recall=new CTextButton({172,601,307,636},this,201,"Recall");
-        resetButton=new CTextButton({316,601,451,636},this,202,"Reset");
-        cancel=new CTextButton({571,601,706,636},this,203,"Cancel");
-        for(auto button:{mark,recall,resetButton,cancel}) frame->addView(button);
-        status=label({28,640,706,673},"",gold);
+        controls[9]=new CTextButton({594,26,690,58},this,109,"Freeze",CTextButton::kOnOffStyle);
+        controls[10]=trigger=new Trigger({700,26,790,58},this);
+        controls[12]=new CTextButton({800,26,878,58},this,112,"Bypass",CTextButton::kOnOffStyle);
+        for(int i:{9,10,12}) {
+            theme::style(static_cast<CTextButton*>(controls[i]),i==12?theme::coral:white);
+            frame->addView(controls[i]);
+        }
+        mark=new CTextButton({568,566,718,598},this,200,"Mark");
+        recall=new CTextButton({568,606,718,638},this,201,"Recall");
+        resetButton=new CTextButton({568,646,718,678},this,202,"Reset");
+        cancel=new CTextButton({728,646,862,678},this,203,"Cancel");
+        for(auto button:{mark,recall,resetButton,cancel}) {
+            theme::style(button,button==recall?gold:white);
+            frame->addView(button);
+        }
+        memo=label({568,684,862,704},"",gold);
+        memo->setFont(theme::font(12));
+        auto rule=new CTextLabel({22,723,878,724},"");
+        rule->setBackColor(theme::edge);
+        rule->setFrameColor(theme::edge);
+        rule->setMouseEnabled(false);
+        frame->addView(rule);
+        hint=label({22,730,878,750},"",theme::muted);
+        hint->setFont(theme::font(12));
+        status=label({22,754,878,776},"",gold);
+        status->setFont(theme::font(12));
+
+        // Quality list opens below its button, above everything else.
+        qualityList=new CViewContainer({558,116,722,248});
+        qualityList->setBackgroundColor(theme::edge);
+        for(int i=0;i<4;++i) {
+            qualitiesUI[i]=new CTextButton({0,CCoord(i*33),164,CCoord(i*33+32)},this,220+i,qualityName(i));
+            theme::style(qualitiesUI[i]);
+            qualitiesUI[i]->setRoundRadius(0);
+            qualityList->addView(qualitiesUI[i]);
+        }
+        qualityList->setVisible(false);
+        frame->addView(qualityList);
         if(frame->open(parent,type)) {refresh(true); return true;}
         close();
         return false;
@@ -225,7 +275,18 @@ public:
     void valueChanged(CControl* c) override {
         int id=c->getTag();
         double v=c->getValueNormalized();
-        if(id>=200) {if(v>0) {command(id); refresh();} return;}
+        if(id==230) {
+            if(v>0) qualityList->setVisible(!qualityList->isVisible());
+            return;
+        }
+        if(id>=200) {
+            if(v>0) {
+                if(id>=220) qualityList->setVisible(false);
+                command(id);
+                refresh();
+            }
+            return;
+        }
         if(id==102 && c!=controls[2]) {
             if(v==0) return;
             v=.5;
@@ -246,6 +307,7 @@ public:
         confirmation=0;
         trigger=nullptr;
         hint=nullptr;
+        shownMode=-1;
         if(frame) {frame->close(); frame=nullptr;}
     }
 };

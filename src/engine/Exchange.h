@@ -1,5 +1,6 @@
 #pragma once
 #include "Session.h"
+#include "Quality.h"
 #include <atomic>
 #include <span>
 #include <utility>
@@ -16,7 +17,7 @@ class Exchange {
         std::atomic<bool> sealed{};
     };
     struct Storage {
-        alignas(64) std::array<std::byte,130784> bytes{};
+        alignas(64) std::array<std::byte,bankBytes> bytes{};
     };
     struct Slot {
         std::atomic<unsigned> refs{};

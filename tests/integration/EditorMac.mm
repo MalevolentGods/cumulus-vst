@@ -2,6 +2,7 @@
 #include "Rig.h"
 #include "pluginterfaces/base/keycodes.h"
 #include <cstdio>
+#include <cstdlib>
 
 @interface CumulusTestWindow : NSWindow
 @end
@@ -30,6 +31,19 @@ struct Handler final : IComponentHandler,IComponentHandler2 {
     tresult PLUGIN_API startGroupEdit() override {events.push_back(1);return kResultOk;}
     tresult PLUGIN_API finishGroupEdit() override {events.push_back(-1);return kResultOk;}
 };
+// The quality list opens from its button; options sit 33 px apart below it.
+void quality(NSView* view,int index) {
+    clickEditor(view,640,98);
+    clickEditor(view,640,132+33*index);
+}
+void snapshot(NSView* view,const char* name) {
+    auto folder=std::getenv("CUMULUS_EDITOR_SNAPSHOT");
+    if(!folder) return;
+    auto rep=[view bitmapImageRepForCachingDisplayInRect:view.bounds];
+    [view cacheDisplayInRect:view.bounds toBitmapImageRep:rep];
+    NSString* path=[NSString stringWithFormat:@"%s/%s.png",folder,name];
+    [[rep representationUsingType:NSBitmapImageFileTypePNG properties:@{}] writeToFile:path atomically:YES];
+}
 void idle() {
     [NSRunLoop.currentRunLoop runUntilDate:[NSDate dateWithTimeIntervalSinceNow:.12]];
 }
@@ -42,18 +56,19 @@ void editorMac(const VST3::Hosting::PluginFactory& factory,const VST3::Hosting::
         auto controller=r.provider->getControllerPtr();
         VERIFY(controller->setComponentHandler(&handler)==kResultOk);
         auto plug=owned(controller->createView(ViewType::kEditor));
-        NSWindow* window=[[CumulusTestWindow alloc] initWithContentRect:NSMakeRect(0,0,736,732)
+        NSWindow* window=[[CumulusTestWindow alloc] initWithContentRect:NSMakeRect(0,0,900,790)
             styleMask:NSWindowStyleMaskBorderless backing:NSBackingStoreBuffered defer:NO];
         auto parent=window.contentView;
         VERIFY(plug->attached((__bridge void*)parent,kPlatformTypeNSView)==kResultOk);
         NSView* view=parent.subviews.firstObject;
         VERIFY(view);
         idle();
-        clickEditor(view,238,619);
+        snapshot(view,"editor-initial");
+        clickEditor(view,643,622);
         VERIFY(handler.events.empty() && !r.status("point"));
-        pointer(view,NSEventTypeLeftMouseDown,460,180);
-        pointer(view,NSEventTypeLeftMouseDragged,410,150);
-        pointer(view,NSEventTypeLeftMouseUp,410,150);
+        pointer(view,NSEventTypeLeftMouseDown,563,237);
+        pointer(view,NSEventTypeLeftMouseDragged,502,207);
+        pointer(view,NSEventTypeLeftMouseUp,502,207);
         for(auto x:handler.events) std::fprintf(stderr,"%d ",x);
         VERIFY(handler.events==std::vector<int>({1,100,101,-1,1,1100,1101,-1,1,1100,1101,-1,1,-100,-101,-1}));
         handler.events.clear();
@@ -64,39 +79,40 @@ void editorMac(const VST3::Hosting::PluginFactory& factory,const VST3::Hosting::
         handler.events.clear();
         r.render(56000,.15);
         r.point(109,1); r.point(100,x); r.run(128); idle();
-        clickEditor(view,90,619);
+        clickEditor(view,643,582);
         r.run(0); idle();
         VERIFY(r.status("point") && handler.dirty==1);
         auto gen=r.status("generation");
-        clickEditor(view,380,619);
-        clickEditor(view,635,619);
+        clickEditor(view,643,662);
+        clickEditor(view,795,662);
         r.run(0); idle();
         VERIFY(r.status("generation")==gen && r.status("frozen") && handler.events.empty());
-        clickEditor(view,380,619);
-        clickEditor(view,380,619);
+        clickEditor(view,643,662);
+        clickEditor(view,643,662);
         r.run(0); idle();
         VERIFY(!r.status("frozen") && r.status("point"));
-        clickEditor(view,238,619);
+        clickEditor(view,643,622);
         r.run(0); idle();
         VERIFY(r.status("frozen") && handler.events.empty() && handler.changed==2);
         VERIFY(controller->getParamNormalized(100)==x);
-        clickEditor(view,410,243);  // crossing into Spectral needs confirmation
-        clickEditor(view,630,619);
+        snapshot(view,"editor-frozen");
+        clickEditor(view,412,98);  // crossing into Spectral needs confirmation
+        clickEditor(view,795,662);
         r.run(0); idle();
         VERIFY(handler.events.empty() && r.status("frozen") && r.status("mode")==0);
-        clickEditor(view,605,697);  // quality, then cancel
-        clickEditor(view,630,619);
+        quality(view,3);  // quality, then cancel
+        clickEditor(view,795,662);
         r.run(0); idle();
         VERIFY(handler.events.empty() && r.status("frozen") && r.status("quality")==0);
-        clickEditor(view,605,697);
-        clickEditor(view,605,697);
+        quality(view,3);
+        quality(view,3);
         r.run(0); idle();
         VERIFY(handler.events.empty() && !r.status("frozen") && r.status("quality")==3);
-        clickEditor(view,238,619);
+        clickEditor(view,643,622);
         r.run(0); idle();
         VERIFY(r.status("quality")==0 && r.status("frozen"));
-        clickEditor(view,410,243);
-        clickEditor(view,410,243);
+        clickEditor(view,412,98);
+        clickEditor(view,412,98);
         VERIFY(handler.events==std::vector<int>({111,1111,-111}));
         VERIFY(plug->removed()==kResultOk);
         controller->setComponentHandler(nullptr);

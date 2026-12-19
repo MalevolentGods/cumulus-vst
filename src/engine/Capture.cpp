@@ -24,7 +24,7 @@ void Runtime::saveCapture(std::byte* dest) const {
 }
 bool Runtime::restoreCapture(std::span<const std::byte> bank,unsigned head,unsigned frames) {
     auto q=qualities[impl->quality];
-    if(bank.size()!=130784 || head>=q.capacity || frames>q.capacity) return false;
+    if(bank.size()!=bankBytes || head>=q.capacity || frames>q.capacity) return false;
     for(unsigned c=0;c<q.channels;++c) {
         auto restore=[&](auto* samples,auto& buffer,int silence) {
             std::memcpy(samples,bank.data()+c*q.channelBytes(),q.channelBytes());

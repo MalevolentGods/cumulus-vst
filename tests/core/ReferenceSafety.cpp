@@ -5,6 +5,10 @@
 #include <cstdio>
 #include <cstdlib>
 #include <string_view>
+#ifdef _WIN32
+#include <fcntl.h>
+#include <io.h>
+#endif
 
 using namespace clouds;
 namespace {
@@ -25,6 +29,9 @@ int release(int frames) {
 
 int main(int argc, char** argv) {
     if (argc != 3 && argc != 4) return 2;
+#ifdef _WIN32
+    _setmode(_fileno(stdout), _O_BINARY);  // "emit" writes raw floats
+#endif
     std::string_view test(argv[1]);
     if (test == "release") return release(256);
     if (test == "short") return release(32);

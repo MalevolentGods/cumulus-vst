@@ -60,7 +60,7 @@ struct Writer {
         if(!s.held) {add(uint32_t(0)); return true;}
         auto c=*s.held;
         auto bank=exchange.read(c);
-        if(s.mode>3 || s.quality>3 || bank.size()!=130784) return false;
+        if(s.mode>3 || s.quality>3 || bank.size()!=bankBytes) return false;
         auto q=qualities[s.quality];
         if(!validTiming(q,c.tap,c.sweep)) return false;
         auto dataStart=reinterpret_cast<const uint8_t*>(bank.data());

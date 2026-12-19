@@ -5,6 +5,8 @@
 #include <stdexcept>
 using namespace cumulus;
 int main() {
+    // Every quality must fit both channels in one exchange bank.
+    for(auto q:qualities) if(q.channels*q.channelBytes()>bankBytes) return 13;
     for(unsigned i=0;i<4;++i) {
         auto q=qualities[i];
         Runtime a,b;
@@ -19,7 +21,7 @@ int main() {
             unsigned frames=(n+1)*q.framesPerMs;
             if(a.valid()!=std::min(frames,q.capacity) || a.head()!=frames%q.capacity) return 8;
         }
-        std::vector<std::byte> raw(130784),copy(raw.size());
+        std::vector<std::byte> raw(bankBytes),copy(raw.size());
         a.saveCapture(raw.data());
         b.reset(1,i);
         if(!b.restoreCapture(raw,a.head(),a.valid()) || !a.guardsValid() || !b.guardsValid()) return 9;
@@ -45,7 +47,7 @@ int main() {
             for(int j=0;j<32;++j) input[j]={int16_t(i+j+1),int16_t(-1-i-j)};
             live.render(input,nullptr,a,s,false,{});
         }
-        std::vector<std::byte> raw(130784),copy(raw.size());
+        std::vector<std::byte> raw(bankBytes),copy(raw.size());
         live.saveCapture(raw.data());
         if(live.head()!=blocks*32%32696 || live.valid()!=std::min(32696,blocks*32)) return 1;
         if(!restored.restoreCapture(raw,live.head(),live.valid())) return 2;

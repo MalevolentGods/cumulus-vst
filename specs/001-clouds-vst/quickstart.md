@@ -53,6 +53,18 @@ Inspect `probe/summary.txt`, `integration/driver.log` and `integration/integrati
 
 Each command independently prepares inputs, builds and runs the [selected checks](contracts/validation.md). Run `fast` on every change, `host` for the early integration probe and host-facing changes, and `full` on schedule and for candidates. On Windows, expect a disposable Ableton Live Set, recorded Arrangement automation, a reopened Set and a rendered WAV for comparison. The runner stages the candidate into an isolated scan location, creates disposable projects, performs UI actions, records rendered audio and restores test settings. It must verify the loaded binary and leave personal projects and plug-ins untouched.
 
+## Windows smoke check (Zeus)
+
+Run `py -3 tools\validate.py --profile fast` in a VS 2022 x64 developer shell. Then copy `build\scan\Cumulus.vst3` into your VST3 folder, rescan in Live and check by hand:
+
+1. Insert Cumulus on two audio tracks playing a loop. The editor opens, the history moves and both tracks sound independent.
+2. Turn the dials, freeze, mark and recall. Double-click Pitch to return to unison.
+3. With Automation Arm and Arrangement Record on, record a dial move. Close the editor and play it back. The move replays.
+4. Toggle the plug-in's Bypass, then Live's Device Activator. Audio passes dry with Bypass and resumes cleanly with both.
+5. Save the Set, reopen it and confirm settings and the frozen sound return. Export the range to WAV with normalization off.
+
+Note the Live build and anything odd in `artifacts/zeus/`.
+
 ## Check the results
 
 | Journey | Expected result |

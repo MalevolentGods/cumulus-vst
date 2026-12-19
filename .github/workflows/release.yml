@@ -103,7 +103,8 @@ jobs:
         shell: pwsh
         run: |
           New-Item -ItemType Directory -Force dist | Out-Null
-          Compress-Archive -Path build/scan/Cumulus.vst3 -DestinationPath "dist/Cumulus-$env:GITHUB_REF_NAME-${{ matrix.platform }}.zip"
+          # Single-file .vst3 (not the bundle folder) plus notices.
+          Compress-Archive -Path build/dist/Cumulus.vst3, build/dist/THIRD_PARTY_NOTICES.md -DestinationPath "dist/Cumulus-$env:GITHUB_REF_NAME-${{ matrix.platform }}.zip"
       - uses: actions/upload-artifact@v4
         with:
           name: ${{ matrix.platform }}

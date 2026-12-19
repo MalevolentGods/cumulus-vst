@@ -12,7 +12,7 @@ int main() {
     s.active.held=working;
     pool->publish(s);
     auto pin=pool->pin();
-    auto next=pool->detach(working,130784).value();
+    auto next=pool->detach(working,bankBytes).value();
     require(pool->writable(next).front()==std::byte{42});
     pool->writable(next).front()=std::byte{0};
     pool->publish(Session{});
@@ -24,5 +24,5 @@ int main() {
     auto recycled=pool->acquire().value();
     require(recycled.bank==working.bank && recycled.generation!=working.generation);
     require(pool->read(working).empty());
-    require(!pool->detach(next,130785));
+    require(!pool->detach(next,bankBytes+1));
 }
