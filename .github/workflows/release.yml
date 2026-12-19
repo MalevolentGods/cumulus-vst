@@ -75,7 +75,9 @@ jobs:
         include:
           - os: macos-latest
             platform: macos-arm64
-          - os: windows-latest
+          # Pinned: windows-latest now ships Visual Studio 2026 only. The
+          # release is built with VS 2022 (v143), as on the Windows test machine.
+          - os: windows-2022
             platform: windows-x64
     runs-on: ${{ matrix.os }}
     steps:
