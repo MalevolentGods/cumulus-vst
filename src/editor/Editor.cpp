@@ -1,10 +1,12 @@
 #include "History.h"
 #include "Theme.h"
+#include "Presets.h"
 #include "vstgui/lib/cviewcontainer.h"
 #include "vstgui/lib/cvstguitimer.h"
 #include <cstdio>
 #include "vstgui/lib/platform/iplatformframe.h"
 #include <cstring>
+#include <cmath>
 
 namespace cumulus {
 using namespace VSTGUI;
@@ -27,6 +29,8 @@ class Editor final : public VSTGUIEditor, public IControlListener {
     CTextButton *mark{},*recall{},*resetButton{},*cancel{};
     CTextButton *modes[4]{},*qualitiesUI[4]{},*qualityMenu{};
     CViewContainer* qualityList{};
+    CTextButton *presetMenu{},*presetsUI[presetCount]{};
+    CViewContainer* presetList{};
     CTextLabel *axis{},*memo{};
     int shownMode=-1;
     int confirmation{};
@@ -41,12 +45,14 @@ class Editor final : public VSTGUIEditor, public IControlListener {
             notice=nullptr;
             return;
         }
-        bool chooseMode=id>=210 && id<214, chooseQuality=id>=220;
+        bool chooseMode=id>=210 && id<214, chooseQuality=id>=220 && id<224;
+        bool choosePreset=id>=240 && id<240+presetCount;
         if((chooseMode && id==210+d.mode) || (chooseQuality && id==220+d.quality)) {
             confirmation=0;
             return;
         }
-        bool destructive=chooseQuality || (chooseMode && (d.mode==3)!=(id==213));
+        bool destructive=chooseQuality || (chooseMode && (d.mode==3)!=(id==213)) ||
+            (choosePreset && (d.mode==3)!=(presets[id-240].mode==3));
         if(confirmation==id) {
             confirmation=0;
             if(d.captured!=capture || mode!=d.mode) {
@@ -66,6 +72,22 @@ class Editor final : public VSTGUIEditor, public IControlListener {
             owner.setParamNormalized(111,value);
             owner.performEdit(111,value);
             owner.endEdit(111);
+            notice=nullptr;
+            return;
+        }
+        if(choosePreset) {
+            // One undoable step in hosts that group edits.
+            const auto& p=presets[id-240];
+            owner.startGroupEdit();
+            auto set=[&](int32_t param,double value) {
+                owner.beginEdit(param);
+                owner.setParamNormalized(param,value);
+                owner.performEdit(param,value);
+                owner.endEdit(param);
+            };
+            set(111,p.mode/3.);
+            for(int i=0;i<9;++i) set(100+i,p.values[i]);
+            owner.finishGroupEdit();
             notice=nullptr;
             return;
         }
@@ -98,9 +120,25 @@ class Editor final : public VSTGUIEditor, public IControlListener {
             if(shownMode!=d.mode) theme::style(modes[i],white,d.mode==i);
         }
         shownMode=d.mode;
-        std::snprintf(info,sizeof info,"%s%s   ▾",confirmation>=220?"Confirm ":"",
-                      qualityName(confirmation>=220?confirmation-220:d.quality));
+        bool qualityConfirm=confirmation>=220 && confirmation<224;
+        std::snprintf(info,sizeof info,"%s%s   ▾",qualityConfirm?"Confirm ":"",
+                      qualityName(qualityConfirm?confirmation-220:d.quality));
         qualityMenu->setTitle(info);
+        // Name the preset the dials still match, or mark it edited.
+        int current=-1;
+        for(int i=0;i<presetCount && current<0;++i) {
+            bool same=std::lround(3*owner.getParamNormalized(111))==presets[i].mode;
+            for(int k=0;k<9 && same;++k) same=std::abs(owner.getParamNormalized(100+k)-presets[i].values[k])<5e-4;
+            if(same) current=i;
+        }
+        if(confirmation>=240) std::snprintf(info,sizeof info,"Confirm %s   ▾",presets[confirmation-240].name);
+        else std::snprintf(info,sizeof info,"%s   ▾",current>=0?presets[current].name:"Custom");
+        presetMenu->setTitle(info);
+        for(int i=0;i<presetCount;++i) {
+            std::snprintf(info,sizeof info,"%s%s   ·   %s",confirmation==240+i?"Confirm ":current==i?"✓  ":"",
+                          presets[i].name,modeName(presets[i].mode));
+            presetsUI[i]->setTitle(info);
+        }
         axis->setText(d.mode==3?"BANK POSITION   →        ↑ WARP":"← Older     POSITION     Newer →        ↑ SIZE");
         double rate=d.quality<2?32000.:16000.;
         if(d.mode==3) std::snprintf(info,sizeof info,"%u / %u banks stored   ·   %s",d.valid,d.capacity,d.gate?"Glitch held":"Hold Trigger to glitch");
@@ -207,6 +245,10 @@ public:
         qualityMenu=new CTextButton({558,82,722,114},this,230,"");
         theme::style(qualityMenu);
         frame->addView(qualityMenu);
+        label({330,26,384,58},"Preset",theme::muted,kRightText)->setFont(theme::font(12));
+        presetMenu=new CTextButton({390,26,584,58},this,231,"");
+        theme::style(presetMenu);
+        frame->addView(presetMenu);
         meter=label({722,82,878,114},"",theme::muted,kRightText);
         meter->setFont(theme::font(12));
 
@@ -262,6 +304,16 @@ public:
         }
         qualityList->setVisible(false);
         frame->addView(qualityList);
+        presetList=new CViewContainer({390,60,584,CCoord(60+33*presetCount)});
+        presetList->setBackgroundColor(theme::edge);
+        for(int i=0;i<presetCount;++i) {
+            presetsUI[i]=new CTextButton({0,CCoord(i*33),194,CCoord(i*33+32)},this,240+i,presets[i].name);
+            theme::style(presetsUI[i]);
+            presetsUI[i]->setRoundRadius(0);
+            presetList->addView(presetsUI[i]);
+        }
+        presetList->setVisible(false);
+        frame->addView(presetList);
         if(frame->open(parent,type)) {refresh(true); return true;}
         close();
         return false;
@@ -275,13 +327,18 @@ public:
     void valueChanged(CControl* c) override {
         int id=c->getTag();
         double v=c->getValueNormalized();
-        if(id==230) {
-            if(v>0) qualityList->setVisible(!qualityList->isVisible());
+        if(id==230 || id==231) {
+            if(v>0) {
+                auto list=id==230?qualityList:presetList;
+                (id==230?presetList:qualityList)->setVisible(false);
+                list->setVisible(!list->isVisible());
+            }
             return;
         }
         if(id>=200) {
             if(v>0) {
                 if(id>=220) qualityList->setVisible(false);
+                if(id>=240) presetList->setVisible(false);
                 command(id);
                 refresh();
             }

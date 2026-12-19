@@ -1,8 +1,10 @@
 #include "host/PointerMac.h"
 #include "Rig.h"
+#include "../../src/editor/Presets.h"
 #include "pluginterfaces/base/keycodes.h"
 #include <cstdio>
 #include <cstdlib>
+#include <cmath>
 
 @interface CumulusTestWindow : NSWindow
 @end
@@ -35,6 +37,11 @@ struct Handler final : IComponentHandler,IComponentHandler2 {
 void quality(NSView* view,int index) {
     clickEditor(view,640,98);
     clickEditor(view,640,132+33*index);
+}
+// The preset list opens below the header button, 33 px per entry.
+void preset(NSView* view,int index) {
+    clickEditor(view,487,42);
+    clickEditor(view,487,76+33*index);
 }
 void snapshot(NSView* view,const char* name) {
     auto folder=std::getenv("CUMULUS_EDITOR_SNAPSHOT");
@@ -114,6 +121,31 @@ void editorMac(const VST3::Hosting::PluginFactory& factory,const VST3::Hosting::
         clickEditor(view,412,98);
         clickEditor(view,412,98);
         VERIFY(handler.events==std::vector<int>({111,1111,-111}));
+        handler.events.clear();
+        // A preset sets the mode and all nine dials as one group edit.
+        auto expectPreset=[&](int index) {
+            const auto& p=cumulus::presets[index];
+            std::vector<int> want{1,111,1111,-111};
+            for(int id=100;id<109;++id) {want.insert(want.end(),{id,id+1000,-id});}
+            want.push_back(-1);
+            VERIFY(handler.events==want);
+            VERIFY(controller->getParamNormalized(111)==p.mode/3.);
+            for(int i=0;i<9;++i) VERIFY(std::abs(controller->getParamNormalized(100+i)-p.values[i])<1e-9);
+            handler.events.clear();
+        };
+        preset(view,5);  // Tape Stretch stays outside Spectral: no confirmation
+        expectPreset(5);
+        idle();
+        snapshot(view,"editor-preset");
+        clickEditor(view,487,42);  // list open, then closed again by its button
+        idle();
+        snapshot(view,"editor-preset-list");
+        clickEditor(view,487,42);
+        VERIFY(handler.events.empty());
+        preset(view,8);  // Frozen Spectrum would clear held audio: confirm first
+        VERIFY(handler.events.empty());
+        preset(view,8);
+        expectPreset(8);
         VERIFY(plug->removed()==kResultOk);
         controller->setComponentHandler(nullptr);
     }

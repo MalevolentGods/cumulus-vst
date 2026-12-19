@@ -328,6 +328,18 @@ The owner decided that Zeus gets manual smoke checks only, not scripted Live
 coverage. Full coverage stays on the Mac. Windows rows in T070–T072 are limited
 to the fast profile and the manual Live smoke check until the owner says otherwise.
 
+### Factory presets, December 19
+
+The owner asked for presets. A Preset menu in the editor header loads one of ten
+factory presets from `src/editor/Presets.h`. They cover all four modes. A preset
+sets Mode and the nine dials as one grouped edit, so hosts can record or undo it.
+It leaves quality, Freeze and held audio alone. Choosing a preset that crosses
+into or out of Spectral while frozen asks for confirmation, like the mode buttons.
+The menu shows the matching preset name, or Custom once a dial changes.
+The editor test covers both paths (`artifacts/red/editor-presets.log` is the
+failure before the change). The publisher is now Malevolent Gods. The Windows
+build also writes a single-file `build/dist/Cumulus.vst3` for release.
+
 ```text
 Setup → Foundation → US1 → US2 → US3 → US4 → Qualification
                     └───────────↑
