@@ -1,6 +1,7 @@
 // Tempo sync and scatter through the built bundle (BEADS_UPDATE.md).
 #include "Rig.h"
 #include "pluginterfaces/vst/ivstprocesscontext.h"
+#include "pluginterfaces/vst/ivstaudioprocessor.h"
 #include "public.sdk/source/common/memorystream.h"
 #include <cstring>
 
@@ -29,6 +30,16 @@ struct Clocked : Rig {
 }
 
 void motionModule(const VST3::Hosting::PluginFactory& factory,const VST3::Hosting::ClassInfo& info) {
+    // Hosts that honor process-context requirements supply only what the
+    // plug-in asks for. Sync needs tempo, musical position and transport.
+    {
+        Rig r(factory,info);
+        FUnknownPtr<IProcessContextRequirements> needs(r.provider->getComponentPtr());
+        VERIFY(needs);
+        auto flags=needs->getProcessContextRequirements();
+        using F=IProcessContextRequirements::Flags;
+        VERIFY((flags&F::kNeedTempo) && (flags&F::kNeedProjectTimeMusic) && (flags&F::kNeedTransportState));
+    }
     // Granular, frozen, Density at the far left (1/32 with Sync). At 120 BPM
     // and 48 kHz a 1/32 step is 3000 frames, so 96000 frames hold 32 steps.
     for(int rate:{44100,48000,96000}) {

@@ -20,7 +20,7 @@ class Monitor final : public AudioEffect {
     struct Write { int32 size; long long ns; };
     Write writes[256]{};
     unsigned next{};
-    char payload[261766]{};
+    char payload[261864]{};
     unsigned run{},best{},bestStart{};
     unsigned first{},last{},frames{},errors{},wrongBlock{},silence{},gaps{};
 public:
@@ -41,7 +41,9 @@ public:
     tresult PLUGIN_API getState(IBStream* stream) override {
         if(!control) return AudioEffect::getState(stream);
         if(!stream || next>=256) return kResultFalse;
-        constexpr int32 sizes[]={97,130982,261766};
+        // Component state v4: default, one held and two held sounds
+        // (tools/host/journey.py COPY_SIZES).
+        constexpr int32 sizes[]={146,131031,261864};
         const int32 size=sizes[next%3];
         std::memcpy(payload,&next,sizeof next);
         int32 written{};

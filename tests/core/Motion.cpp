@@ -1,6 +1,7 @@
 // Tempo sync and per-grain randomness (BEADS_UPDATE.md, items 1 and 2).
 #include "engine/Motion.h"
 #include "engine/Runtime.h"
+#include <array>
 #include "engine/Display.h"
 #include <cmath>
 #include <cstdio>
@@ -58,6 +59,21 @@ void grid() {
     t.beats=3.75;
     CHECK((ticks(g,t,48000,6001,1)==std::vector<long>{6000}));
     t.beats=0;
+    CHECK((ticks(g,t,48000,2,1)==std::vector<long>{0}));
+
+    // A jump to the middle of a step waits for the next one, forward or
+    // back; a jump onto a step line fires it.
+    for(double to:{.5,6.5}) {
+        g.reset();
+        t.beats=3.75;
+        CHECK((ticks(g,t,48000,6001,1)==std::vector<long>{6000}));
+        t.beats=to;
+        CHECK((ticks(g,t,48000,12001,1)==std::vector<long>{12000}));
+    }
+    g.reset();
+    t.beats=3.75;
+    ticks(g,t,48000,6001,1);
+    t.beats=2;
     CHECK((ticks(g,t,48000,2,1)==std::vector<long>{0}));
 
     // Stopped: free-runs at the tempo from where it was.
@@ -172,6 +188,69 @@ void syncedLoop() {
     CHECK(std::abs(d.duration-250)<2);
 }
 
+void clockedOnly() {
+    // With Sync, a grid step starts exactly one grain even when Size and
+    // Density would make Clouds' regular onsets very fast, at every quality.
+    for(uint8_t quality=0;quality<4;++quality) {
+    Rig a(7);
+    a.s.quality=quality;
+    a.s.sync=true;
+    a.s.values[1]=0;
+    a.s.values[3]=0;
+    a.run(200,true);
+    for(int k=0;k<50;++k) {
+        auto before=a.r.starts();
+        Presses grid{};
+        grid[0]=1;
+        a.run(1,true,grid);
+        a.run(10,true);
+        CHECK(a.r.starts()==before+1);
+    }
+    }
+}
+
+void shortLoop() {
+    // A synced 1/32 loop shorter than Clouds' shortest free loop keeps its
+    // length: 62.5 ms at 120 BPM, reduced mono quality.
+    Rig a(3);
+    a.s.quality=3;
+    a.s.mode=2;
+    a.r.changeMode(2);
+    a.s.sync=true;
+    a.r.tempo(120);
+    a.s.values[1]=0;
+    a.run(4000,false);
+    a.run(3000,true);
+    Display d;
+    d.mode=2;
+    d.frozen=true;
+    a.r.describe(d);
+    std::printf("1/32 loop %.2f ms capacity %u\n",d.duration,d.capacity);
+    CHECK(std::abs(d.duration-62.5)<1);
+}
+
+void liveDrift() {
+    // Size and Pitch drift reach the live Looping Delay's pitch shifter, as
+    // the dials themselves do.
+    auto render=[](std::array<double,3> amounts) {
+        Rig c(21);
+        c.s.mode=2;
+        c.r.changeMode(2);
+        c.s.values[1]=.6;
+        c.s.values[2]=.6;
+        c.s.scatter=amounts;
+        std::vector<float> out;
+        for(int i=0;i<6000;++i) {
+            c.run(1,false);
+            for(auto v:c.wet) out.push_back(v.l);
+        }
+        return out;
+    };
+    auto plain=render({.5,.5,.5});
+    CHECK(render({.5,0,.5})!=plain);
+    CHECK(render({.5,.5,0})!=plain);
+}
+
 void scatter() {
     // Centered scatter draws nothing: same random sequence and output as
     // before the controls existed.
@@ -257,6 +336,9 @@ int main() {
     drift();
     syncedGrains();
     syncedLoop();
+    shortLoop();
+    clockedOnly();
+    liveDrift();
     scatter();
     drifting();
     std::puts("motion ok");

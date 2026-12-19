@@ -102,6 +102,17 @@ class StressTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 copy_control([dict(w,action="copy") for w in windows],bad)
 
+    def test_copy_sizes_match_producer(self):
+        # The private copy-control plug-in writes the sizes the verifier
+        # expects: the current default, single held and two-sound held states.
+        import re
+        from pathlib import Path
+        from tools.host.journey import COPY_SIZES
+        source=(Path(__file__).resolve().parents[2]/"tools/host/TagMonitor.cpp").read_text()
+        sizes=[int(n) for n in re.search(r"sizes\[\]=\{([0-9,]+)\}",source)[1].split(",")]
+        self.assertEqual(set(sizes),COPY_SIZES)
+        self.assertIn(f"char payload[{max(COPY_SIZES)}]",source)
+
     def test_save_breakdown(self):
         from tools.host.journey import save_breakdown
         log="C6_STATE_NS 146 12 4 10 44\nC6_STATE_NS 131031 1000 2000 3000 8000\n"

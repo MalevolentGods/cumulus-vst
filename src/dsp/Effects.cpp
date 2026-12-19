@@ -70,8 +70,9 @@ void Runtime::Impl::effects(const RenderControls& s,bool frozen) {
         diffuser.Process(output,32);
     }
     if(s.mode==2 && (!frozen || timing.tap)) {
-        shifter.set_ratio(SemitonesToRatio(float(s.values[2]*96-48)));
-        shifter.set_size(s.values[1]);
+        // The dials as play() left them, drift included.
+        shifter.set_ratio(SemitonesToRatio(shiftPitch));
+        shifter.set_size(shiftSize);
         shifter.Process(output,32);
     }
     if(s.mode==1 || s.mode==2) {

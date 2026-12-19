@@ -110,6 +110,22 @@ void tapeRamp() {
     CHECK(worst<.02);
 }
 
+void tapeFade() {
+    // Bright material too: switching Tape on with a tiny amount mid-stream
+    // fades the tone filter in instead of cutting the highs at once.
+    Tape t;
+    t.init(4);
+    auto x=sine(15000,6400,.4f),hum=sine(200,6400,.4f);
+    for(size_t i=0;i<x.size();++i) x[i].l+=hum[i].l, x[i].r+=hum[i].r;
+    auto y=x;
+    for(size_t i=0;i<3200;i+=32) t.process(&y[i],32,0);
+    for(size_t i=3200;i<y.size();i+=32) t.process(&y[i],32,.001f);
+    double worst=0;
+    for(size_t i=3200;i<x.size();++i) worst=std::max(worst,double(std::abs(x[i].l-y[i].l)));
+    std::printf("tape fade worst %.4f\n",worst);
+    CHECK(worst<.02);
+}
+
 void limiter() {
     Limiter quiet(.8f);
     for(int i=0;i<1000;++i) CHECK(quiet.gain(.5f,-.7f)==1.f);
@@ -219,6 +235,7 @@ int main() {
     tapeWow();
     tapeTone();
     tapeRamp();
+    tapeFade();
     limiter();
     boostedFeedback();
     tapeInLoop();

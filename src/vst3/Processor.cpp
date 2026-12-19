@@ -16,6 +16,9 @@ tresult Processor::initialize(FUnknown* host) {
     if(status!=kResultOk) return status;
     addAudioInput(STR16("Stereo In"),SpeakerArr::kStereo);
     addAudioOutput(STR16("Stereo Out"),SpeakerArr::kStereo);
+    // Sync follows the host's tempo, musical position and transport. Hosts
+    // that honor these requirements otherwise leave the fields out.
+    processContextRequirements.needTempo().needProjectTimeMusic().needTransportState();
     return kResultOk;
 }
 tresult Processor::setBusArrangements(SpeakerArrangement* in,int32 ni,SpeakerArrangement* out,int32 no) {

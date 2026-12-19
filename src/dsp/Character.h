@@ -62,6 +62,9 @@ public:
         // Wow up to 2.5 ms deep at about half a hertz, flutter 0.12 ms at 7 Hz.
         float wowDepth=amount*.0025f*rate*(.6f+.4f*wander);
         float flutterDepth=amount*.00012f*rate;
+        // The tone filter fades in over the first quarter, so small amounts
+        // stay close to the untouched signal.
+        float mix=std::min(1.f,4.f*amount);
         for(unsigned i=0;i<n;++i) {
             write(x[i]);
             wander+=.00002f*(target-wander);
@@ -72,8 +75,10 @@ public:
             float delay=wowDepth*(1.f-std::cos(6.2831853f*wow))*.5f
                        +flutterDepth*(1.f-std::cos(6.2831853f*flutter))*.5f;
             auto y=read(delay);
-            x[i].l=tone[0].Process<stmlib::FILTER_MODE_LOW_PASS>(y.l);
-            x[i].r=tone[1].Process<stmlib::FILTER_MODE_LOW_PASS>(y.r);
+            float l=tone[0].Process<stmlib::FILTER_MODE_LOW_PASS>(y.l);
+            float r=tone[1].Process<stmlib::FILTER_MODE_LOW_PASS>(y.r);
+            x[i].l=y.l+mix*(l-y.l);
+            x[i].r=y.r+mix*(r-y.r);
         }
     }
 private:

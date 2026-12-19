@@ -7,6 +7,12 @@ import wave
 from array import array
 
 
+
+# Component state sizes (version 4) the private copy-control plug-in writes:
+# the default session, one held sound and two held sounds. Keep
+# tools/host/TagMonitor.cpp in step.
+COPY_SIZES={146,131031,261864}
+
 def recorded(lanes):
     by_id={lane["param"]:lane["points"] for lane in lanes}
     if len(lanes)!=12 or set(by_id)!={f"plugin_track_0_{i}" for i in range(12)}:
@@ -373,7 +379,7 @@ def copy_control(windows, records):
             raise ValueError("Control stream mismatch")
         by_size.setdefault(size, []).append(ns)
         window["action"] = f"copy_{size}"
-    if set(by_size) != {146,131031,261864}:
+    if set(by_size) != COPY_SIZES:
         raise ValueError("Incomplete control sizes")
     return {str(n): dict(count=len(values), max_write_ns=max(values),
                          mean_write_ns=sum(values)/len(values)) for n,values in by_size.items()}

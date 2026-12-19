@@ -18,6 +18,8 @@ import zlib
 
 ROOT=Path(__file__).resolve().parents[1]
 BASE=ROOT/"tests/compat"
+# State versions that have shipped in a release.
+RELEASED=(1,)
 VERSION=4
 HOST=ROOT/"build"/("module_host.exe" if os.name=="nt" else "module_host")
 MODULE=ROOT/"build/scan/Cumulus.vst3"
@@ -179,8 +181,13 @@ def main(create=False):
                 raise FileExistsError("Refusing to replace a versioned corpus")
             import shutil
             shutil.copytree(work/"new",dest)
-        # A corpus for the current version is created and reviewed at release.
-        return sum(check(BASE/f"v{i}",i,work) for i in range(1,VERSION+1) if (BASE/f"v{i}").exists())
+        # Released corpora are required. A corpus for an unreleased version is
+        # created and reviewed at release, so it may be missing until then.
+        missing=[v for v in RELEASED if not (BASE/f"v{v}").exists()]
+        if missing:
+            raise FileNotFoundError(f"Missing released compatibility corpus v{missing[0]}")
+        return sum(check(BASE/f"v{i}",i,work) for i in range(1,VERSION+1)
+                   if i in RELEASED or (BASE/f"v{i}").exists())
 
 
 if __name__=="__main__":

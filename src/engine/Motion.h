@@ -46,9 +46,12 @@ public:
     void begin(const Transport& t,int rate) {
         increment=safeTempo(t)/60./std::max(1,rate);
         if(!t.playing || !t.beatsValid || !std::isfinite(t.beats)) return;
-        // Hosts round the musical position. Ignore tiny backward steps so
-        // a step that just fired cannot fire again.
+        // Hosts round the musical position. Ignore tiny steps back so a step
+        // that just fired cannot fire again.
         if(!fresh && t.beats<beat && beat-t.beats<1e-3) return;
+        // Any other jump (a seek, a loop or starting from free-running) is a
+        // new start: fire only if it lands on a step line.
+        if(std::abs(t.beats-beat)>=1e-3) fresh=true;
         beat=t.beats;
     }
     // Advance one host frame. True when a step of `step` quarter notes

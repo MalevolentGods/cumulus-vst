@@ -44,6 +44,8 @@ void Runtime::Impl::play(const RenderControls& s,const Presses& presses,bool fro
         if(i==1) p.size=std::clamp(p.size+walk,0.f,1.f);
         if(i==2) p.pitch=std::clamp(p.pitch+walk*24,-48.f,48.f);
     }
+    shiftSize=p.size;
+    shiftPitch=p.pitch;
     unsigned count=0;
     for(auto n:presses) count+=n;
     timing.advance(s.mode,quality,count);
@@ -60,7 +62,9 @@ void Runtime::Impl::play(const RenderControls& s,const Presses& presses,bool fro
             if(auto delay=noteFrames(p.position,bpm,q.framesPerMs*1000.,longest))
                 p.position=float(delay/longest);
             if(auto loop=noteFrames(p.size,bpm,q.framesPerMs*1000.,longest))
-                p.size=float(std::cbrt(std::max(0.,(loop/longest-.01)/.99)));
+                // Signed: notes shorter than Clouds' shortest free loop
+                // (1% of the buffer) need a negative cube.
+                p.size=float(std::cbrt((loop/longest-.01)/.99));
         }
         return loop(p);
     }

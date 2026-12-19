@@ -22,6 +22,9 @@ struct Runtime::Impl {
     Timing timing{};
     double bpm{120};
     Drift drift[3];
+    // Size and Pitch (semitones) after drift, for the live Looping Delay's
+    // pitch shifter.
+    float shiftSize{},shiftPitch{};
     unsigned mode{};
     clouds::GranularSamplePlayer player;
     clouds::WSOLASamplePlayer stretcher;

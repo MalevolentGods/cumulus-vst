@@ -111,7 +111,9 @@ class GranularSamplePlayer {
       grain_rate_phasor_ += 1.0f;
       bool seed_probabilistic = random.GetFloat() < p
           && target_num_grains > num_grains_;
-      bool seed_deterministic = target_num_grains > 0 && grain_rate_phasor_ >= space_between_grains;
+      // Cumulus: clocked mode starts grains only from presses (tempo sync).
+      bool seed_deterministic = !parameters.granular.clocked &&
+          target_num_grains > 0 && grain_rate_phasor_ >= space_between_grains;
       // Preserve the firmware's single onset on coincidence. Additional
       // button edges at this sample have priority over automatic starts.
       int requests = presses[t] ? presses[t] : int(seed_probabilistic || seed_deterministic);
