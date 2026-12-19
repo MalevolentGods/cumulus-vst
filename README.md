@@ -151,6 +151,12 @@ The plug-in ends up at `build/scan/Cumulus.vst3`; copy it to your VST3
 folder yourself. Developer notes are in `CLAUDE.md` and
 `specs/001-clouds-vst/`.
 
+## License
+
+Cumulus is released under the [MIT License](LICENSE). The third-party code
+it includes keeps its own licenses (MIT for Clouds and the VST3 SDK, BSD for
+VSTGUI); see [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
+
 ## Credits
 
 Cumulus adapts the Clouds DSP by Émilie Gillet / Mutable Instruments (MIT

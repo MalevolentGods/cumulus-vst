@@ -4,4 +4,6 @@ tag_format = "v$version"
 version_scheme = "semver2"
 version = "0.4.0"
 update_changelog_on_bump = true
+# Bumps also update the CMake project version (the release workflow checks it).
+version_files = ["CMakeLists.txt:project\\(Cumulus VERSION"]
 major_version_zero = true
