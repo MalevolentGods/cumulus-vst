@@ -160,7 +160,7 @@ def execute(name, folder, report):
         return "pass"
     if name in ("state","handoff","editor"):
         pattern={"state":"^(state_codec|module_state)$", "handoff":"^(module_recall|scheduler_edges)$",
-                 "editor":"^module_history$"}[name]
+                 "editor":"^(module_history|preset_files)$"}[name]
         run(["ctest","--test-dir",BUILD,"-C","Release","--no-tests=error",
              "--output-on-failure","-R",pattern],folder/(name+".log"))
         if name=="editor" and sys.platform=="darwin":

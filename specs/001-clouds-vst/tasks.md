@@ -352,6 +352,21 @@ automation correctly. `ProjectJourney.js` now plays 1.25 s after the click, so
 the capture refills completely (1.28–1.39 s measured). Five consecutive host
 runs passed.
 
+### User presets, December 19
+
+The Preset menu now ends with a User submenu and Save preset…. User presets are
+small text files (`*.cumulus-preset`: header `Cumulus preset v1`, the mode, and
+the nine normalized dials) in `~/Library/Audio/Presets/Malevolent Gods/Cumulus/User`
+on macOS and `%APPDATA%\Malevolent Gods\Cumulus\Presets\User` on Windows.
+`CUMULUS_PRESET_DIR` overrides the folder for tests. The folder is rescanned
+each time the menu opens. Hidden, linked, oversized or malformed files are
+skipped. Saves are written to a temporary file and renamed into place. Replacing
+an existing name needs a second click. Loading follows the factory rules: one
+grouped edit, and confirmation before crossing Spectral while frozen. The layout
+follows marbls-vst. That code is AGPL, so none of it was copied. Tests are
+`preset_files` (`artifacts/red/preset-files.log`) and the editor test
+(`artifacts/red/editor-user-presets.log`).
+
 ```text
 Setup → Foundation → US1 → US2 → US3 → US4 → Qualification
                     └───────────↑

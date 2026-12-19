@@ -1,6 +1,8 @@
 #include "host/PointerMac.h"
 #include "Rig.h"
 #include "../../src/editor/Presets.h"
+#include "../../src/editor/PresetFile.h"
+#include <filesystem>
 #include "pluginterfaces/base/keycodes.h"
 #include <cstdio>
 #include <cstdlib>
@@ -43,6 +45,12 @@ void preset(NSView* view,int index) {
     clickEditor(view,487,42);
     clickEditor(view,487,76+33*index);
 }
+// "User" opens a side list beside the menu; its rows start level with that entry.
+void userPreset(NSView* view,int index) {
+    clickEditor(view,487,42);
+    clickEditor(view,487,76+33*cumulus::presetCount);
+    clickEditor(view,690,76+33*(cumulus::presetCount+index));
+}
 void snapshot(NSView* view,const char* name) {
     auto folder=std::getenv("CUMULUS_EDITOR_SNAPSHOT");
     if(!folder) return;
@@ -58,6 +66,9 @@ void idle() {
 void editorMac(const VST3::Hosting::PluginFactory& factory,const VST3::Hosting::ClassInfo& info) {
     @autoreleasepool {
         [NSApplication sharedApplication];
+        auto presetFolder=std::filesystem::temp_directory_path()/"cumulus-editor-presets";
+        std::filesystem::remove_all(presetFolder);
+        setenv("CUMULUS_PRESET_DIR",presetFolder.c_str(),1);
         Handler handler;
         Rig r(factory,info);
         auto controller=r.provider->getControllerPtr();
@@ -146,6 +157,22 @@ void editorMac(const VST3::Hosting::PluginFactory& factory,const VST3::Hosting::
         VERIFY(handler.events.empty());
         preset(view,8);
         expectPreset(8);
+        // Save the current sound, the default name and folder.
+        clickEditor(view,487,42);
+        clickEditor(view,487,76+33*(cumulus::presetCount+1));
+        clickEditor(view,469,120);
+        VERIFY(handler.events.empty());
+        auto saved=cumulus::scanUserPresets(presetFolder);
+        VERIFY(saved.size()==1 && saved[0].name=="User preset 1" && saved[0].sound.mode==3);
+        for(int i=0;i<9;++i) VERIFY(std::abs(saved[0].sound.values[i]-cumulus::presets[8].values[i])<1e-9);
+        preset(view,0);
+        expectPreset(0);
+        // Loading it crosses into Spectral while frozen, so it asks first.
+        userPreset(view,0);
+        VERIFY(handler.events.empty());
+        userPreset(view,0);
+        expectPreset(8);
+        std::filesystem::remove_all(presetFolder);
         VERIFY(plug->removed()==kResultOk);
         controller->setComponentHandler(nullptr);
     }
