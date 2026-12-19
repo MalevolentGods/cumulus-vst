@@ -46,4 +46,21 @@ int main() {
         q.advance(s,i);
         if(std::abs(s.active.values[0]-expected[i])>1e-9 || s.active.values[1]!=(i==4?.9:.5)) return 5;
     }
+    // Beads additions: Sync switches at its offset, scatter, Tape and
+    // Feedback boost ramp like the nine dials, Envelope too, and 120 is
+    // outside the public range.
+    Points sync={{1,1},{3,.2}},scatter={{0,.5},{4,1}},tape={{0,0},{4,.8}},boost={{2,.6}},outside={{0,1}};
+    Points shape={{4,.1}};
+    auto before=q.invalid;
+    q.begin(5);
+    q.bind(113,lane(sync)); q.bind(116,lane(scatter)); q.bind(117,lane(tape)); q.bind(118,lane(boost));
+    q.bind(119,lane(shape));
+    q.bind(120,lane(outside));
+    if(q.invalid!=before+1) return 6;
+    for(int i=0;i<5;++i) {
+        q.advance(s,i);
+        if(s.active.sync!=(i==1 || i==2) || std::abs(s.active.scatter[2]-(.5+.125*i))>1e-9) return 7;
+        if(std::abs(s.active.tape-.2*i)>1e-9 || s.active.boost!=(i>=2?.6:0)) return 8;
+        if(s.active.envelope!=(i>=4?.1:.5)) return 9;
+    }
 }

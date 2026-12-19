@@ -10,8 +10,8 @@ void Processor::events(ProcessData& data) {
     auto changes=data.inputParameterChanges;
     if(!changes) return;
     auto count=changes->getParameterCount();
-    if(count<0 || count>13) ++scheduler.invalid;
-    for(int i=0;i<std::min(13,count);++i) {
+    if(count<0 || count>laneCount) ++scheduler.invalid;
+    for(int i=0;i<std::min(laneCount,count);++i) {
         auto q=changes->getParameterData(i);
         if(!q) {++scheduler.invalid; continue;}
         int n=q->getPointCount();

@@ -29,6 +29,13 @@ All except Bypass constitute the 12 musical automation lanes. All IDs below are 
 | 110 | Trigger | 0 | one step, momentary down/up |
 | 111 | Mode | 0 | three steps, Granular, Stretch, Looping Delay, Spectral in that order |
 | 112 | Bypass | 0 | one step, dedicated host `kIsBypass` switch, independent of the point |
+| 113 | Sync | 0 | one step. Granular: Density picks beat divisions (left) or a 1/16 grid with chance (right) at the host tempo. Looping Delay: Position and Size pick note values. Inactive in Stretch and Spectral. Added in state v2 ([BEADS_UPDATE.md](../../../BEADS_UPDATE.md)). |
+| 114 | Position Scatter | 0.50 | −100 % to +100 %. Left of center drifts Position slowly (all modes); right of center gives each grain its own Position (Granular). Added in state v2. |
+| 115 | Size Scatter | 0.50 | As 114, for Size. Added in state v2. |
+| 116 | Pitch Scatter | 0.50 | As 114, for Pitch; full scatter spreads grains ±12 semitones. Added in state v2. |
+| 117 | Tape | 0 | 0–100 %. Wow, flutter and a lowpass on the wet signal, and saturation in the feedback loop. Zero leaves the sound untouched. All modes. Added in state v3. |
+| 118 | Feedback Boost | 0 | 0–100 %. Raises the feedback loop gain up to three times, held by a limiter and soft clip in the loop and a limiter before the reverb. Zero leaves the sound untouched; Feedback (107) keeps its range. All modes. Added in state v3. |
+| 119 | Envelope | 0.50 | −100 % to +100 %. Moves each grain's envelope peak toward the start (left, percussive) or the end (right, reverse); center keeps the Texture shape exactly. Granular only. Added in state v4. |
 
 Quantize discrete values to nearest step with ties upward. Clamp finite host edits to range. Ignore non-finite edits and flag them in test diagnostics. Exclude quality, Mark, Recall and Reset from the parameter list. Quality is project and point state only.
 
@@ -38,7 +45,7 @@ Quantize discrete values to nearest step with ties upward. Clamp finite host edi
 2. For each block merge ordered per-ID queues by sample offset. Interpolate continuous segments from the preceding point (previous block value at −1 when implicit). An absent lane holds its value. After point recall, hold each restored value through the sample before its next explicit event, then resume normal interpolation on that lane. Hosts may resend a value at offset zero. Treat that as an event and record actual queues during qualification.
 3. At equal offsets apply bypass and mode first, then continuous values, Freeze and Trigger. A destructive switch forces Freeze off at that offset. A later explicit on can freeze again. Preserve ordered Trigger edges, including a press and release in one block. A repeated high cannot retrigger. One rising edge requests one onset. Gate duration controls Spectral. Map offsets with the same fractional clock as audio. Update the source controls at 1 ms boundaries, retain edges between boundaries and test different host partitions. Never defer a whole block of events to its end.
 4. Route each bypassed input frame only to the aligned original path. Delay the bypass selection by the same latency. Wet time counts enabled frames only. Preserve queued pre-bypass output in order, then resume where paused. A press wholly within bypass must not inject a delayed onset. Zero-frame calls update parameters without dereferencing missing buses or advancing DSP, retaining legitimate pending edges.
-5. Bound queue traversal to 13 public IDs and up to two points per sample per lane (minimum two for a flush). Use fixed cursors. For malformed or excess traffic retain the last accessible valid value within a bounded lookup, safely release an uncertain gate, count overflow and publish a warning. Test that valid dense input never overflows, that malformed input cannot stall processing and that the next valid block recovers.
+5. Bound queue traversal to 20 public IDs and up to two points per sample per lane (minimum two for a flush). Use fixed cursors. For malformed or excess traffic retain the last accessible valid value within a bounded lookup, safely release an uncertain gate, count overflow and publish a warning. Test that valid dense input never overflows, that malformed input cannot stall processing and that the next valid block recovers.
 
 ### Trigger bursts
 

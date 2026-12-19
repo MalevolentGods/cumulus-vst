@@ -27,7 +27,8 @@
 
 namespace cumulus {
 using namespace stmlib;
-void Runtime::Impl::inject(float amount,bool frozen) {
+void Runtime::Impl::inject(const RenderControls& s,bool frozen) {
+    float amount=s.values[7],character=float(s.tape),boost=float(s.boost);
     freezeLevel+=.0005f*((frozen?1.f:0.f)-freezeLevel);
     float cutoff=(20.f+100.f*amount*amount)/(qualities[quality].framesPerMs*1000.f);
     filter[0].set_f_q<FREQUENCY_FAST>(cutoff,1.f);
@@ -35,6 +36,27 @@ void Runtime::Impl::inject(float amount,bool frozen) {
     filter[0].Process<FILTER_MODE_HIGH_PASS>(&feedback[0].l,&feedback[0].l,32,2);
     filter[1].Process<FILTER_MODE_HIGH_PASS>(&feedback[0].r,&feedback[0].r,32,2);
     float gain=amount*(1.f-freezeLevel);
+    if(!(boost>0.f)) loopLimit.reset();
+    if(character>0.f || boost>0.f) {
+        // Tape saturates the loop; Feedback boost drives it past unity, up to
+        // three times, held by a limiter and a hard-bounded soft clip.
+        float drive=1.f+2.f*boost;
+        for(int i=0;i<32;++i) {
+            auto& x=input[i];
+            float l=saturate(drive*feedback[i].l,character),r=saturate(drive*feedback[i].r,character);
+            if(boost>0.f) {
+                float g=loopLimit.gain(l,r);
+                l=SoftClip(gain*1.4f*g*l+x.l);
+                r=SoftClip(gain*1.4f*g*r+x.r);
+            } else {
+                l=SoftLimit(gain*1.4f*l+x.l);
+                r=SoftLimit(gain*1.4f*r+x.r);
+            }
+            x.l+=gain*(l-x.l);
+            x.r+=gain*(r-x.r);
+        }
+        return;
+    }
     for(int i=0;i<32;++i) {
         auto& x=input[i];
         x.l+=gain*(SoftLimit(gain*1.4f*feedback[i].l+x.l)-x.l);
@@ -48,8 +70,9 @@ void Runtime::Impl::effects(const RenderControls& s,bool frozen) {
         diffuser.Process(output,32);
     }
     if(s.mode==2 && (!frozen || timing.tap)) {
-        shifter.set_ratio(SemitonesToRatio(float(s.values[2]*96-48)));
-        shifter.set_size(s.values[1]);
+        // The dials as play() left them, drift included.
+        shifter.set_ratio(SemitonesToRatio(shiftPitch));
+        shifter.set_size(shiftSize);
         shifter.Process(output,32);
     }
     if(s.mode==1 || s.mode==2) {
@@ -64,6 +87,7 @@ void Runtime::Impl::effects(const RenderControls& s,bool frozen) {
             hp[c].Process<FILTER_MODE_HIGH_PASS>(channel,channel,32,2);
         }
     }
+    tape.process(output,32,float(s.tape));
     std::copy_n(output,32,feedback);
     float amount=std::clamp(spaceMix*.95f+send*(2.f-send)*freezeLevel,0.f,1.f);
     reverb.set_amount(amount*.54f);
@@ -71,16 +95,18 @@ void Runtime::Impl::effects(const RenderControls& s,bool frozen) {
     reverb.set_time(.35f+.63f*amount);
     reverb.set_input_gain(.2f);
     reverb.set_lp(.6f+.37f*send);
+    if(s.boost>0) reverbLimit.process(output,32);
+    else reverbLimit.reset();
     reverb.Process(output,32);
 }
 void Runtime::render(const Pcm* in,Pcm* out,Frame* wet,const RenderControls& s,bool frozen,
-                     const Presses& presses,bool gate,bool externalClock) noexcept {
+                     const Presses& presses,bool gate,bool externalClock,const Presses* grid) noexcept {
     if(impl->quality!=s.quality) reset(impl->player.random.state(),s.quality);
     auto q=qualities[s.quality];
     auto& r=*impl;
     for(int i=0;i<32;++i) r.input[i]={in[i].l/32768.f,in[i].r/32768.f};
     if(q.channels==1) for(auto& v:r.input) v.l=v.r=(v.l+v.r)*.5f;
-    r.inject(s.values[7],frozen);
+    r.inject(s,frozen);
     clouds::FloatFrame tmp[32];
     if(q.reduced()) {
         r.down.Process(r.input,tmp,32);
@@ -91,7 +117,7 @@ void Runtime::render(const Pcm* in,Pcm* out,Frame* wet,const RenderControls& s,b
     // Direct core renders have no host sample clock.
     if(s.mode==3 && !externalClock)
         for(unsigned i=0;i<32 && r.spectrum.busy;++i) r.spectrum.service();
-    r.play(s,presses,frozen,gate);
+    r.play(s,presses,frozen,gate,grid);
     if(q.reduced()) {
         r.up.Process(r.output,tmp,16);
         std::copy_n(tmp,32,r.output);

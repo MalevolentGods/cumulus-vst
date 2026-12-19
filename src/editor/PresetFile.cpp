@@ -22,6 +22,7 @@ namespace {
 constexpr const char* header="Cumulus preset v1";
 constexpr const char* keys[9]={"position","size","pitch","density","texture",
                                "drywet","spread","feedback","reverb"};
+constexpr const char* scatterKeys[3]={"positionscatter","sizescatter","pitchscatter"};
 constexpr const char* modes[4]={"Granular","Stretch","LoopingDelay","Spectral"};
 constexpr std::uintmax_t largest=4096;
 constexpr std::size_t most=200;
@@ -64,11 +65,18 @@ std::string encodePreset(const PresetValues& p) {
     out+="\nmode ";
     out+=modes[std::clamp(p.mode,0,3)];
     out+="\n";
-    char line[64];
+    char line[128];
     for(int i=0;i<9;++i) {
         std::snprintf(line,sizeof line,"%s %.17g\n",keys[i],p.values[i]);
         out+=line;
     }
+    out+=p.sync?"sync 1\n":"sync 0\n";
+    for(int i=0;i<3;++i) {
+        std::snprintf(line,sizeof line,"%s %.17g\n",scatterKeys[i],p.scatter[i]);
+        out+=line;
+    }
+    std::snprintf(line,sizeof line,"tape %.17g\nboost %.17g\nenvelope %.17g\n",p.tape,p.boost,p.envelope);
+    out+=line;
     return out;
 }
 
@@ -93,12 +101,24 @@ std::optional<PresetValues> decodePreset(std::string_view text) {
             seenMode=true;
             continue;
         }
-        for(int i=0;i<9;++i) {
-            if(key!=keys[i]) continue;
+        auto unit=[&](double& out) {
             char* end=nullptr;
             double v=std::strtod(value.c_str(),&end);
-            if(end==value.c_str() || *end || !std::isfinite(v) || v<0 || v>1) return {};
-            p.values[i]=v;
+            if(end==value.c_str() || *end || !std::isfinite(v) || v<0 || v>1) return false;
+            out=v;
+            return true;
+        };
+        if(key=="sync") {
+            if(value!="0" && value!="1") return {};
+            p.sync=value=="1";
+            continue;
+        }
+        for(int i=0;i<3;++i) if(key==scatterKeys[i] && !unit(p.scatter[i])) return {};
+        if((key=="tape" && !unit(p.tape)) || (key=="boost" && !unit(p.boost)) ||
+           (key=="envelope" && !unit(p.envelope))) return {};
+        for(int i=0;i<9;++i) {
+            if(key!=keys[i]) continue;
+            if(!unit(p.values[i])) return {};
             seen[i]=true;
         }
         // Lines from newer builds are ignored.

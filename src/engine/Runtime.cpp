@@ -6,9 +6,11 @@ Runtime::~Runtime()=default;
 void Runtime::reset(uint32_t seed,unsigned quality) noexcept {
     // Value initialization also clears upstream state normally in static RAM.
     auto nextDisplay=impl->spectrum.displayVersion+1;
+    auto bpm=impl->bpm;
     std::destroy_at(impl.get());
     std::construct_at(impl.get());
     impl->spectrum.displayVersion=nextDisplay;
+    impl->bpm=bpm;
     impl->quality=quality;
     impl->initialize(seed);
 }
@@ -30,6 +32,7 @@ void Runtime::Impl::initialize(uint32_t seed) {
     }
     diffuser.Init(diffusion);
     reverb.Init(space);
+    tape.init(seed);
 }
 void Runtime::changeMode(unsigned mode) {
     if(mode==impl->mode) return;
@@ -44,6 +47,7 @@ void Runtime::changeMode(unsigned mode) {
     impl->stretcher.Init(&impl->search,q.channels);
     impl->looper.Init(q.channels);
 }
+void Runtime::tempo(double bpm) noexcept {impl->bpm=bpm;}
 Timing Runtime::timing() const {return impl->timing;}
 void Runtime::restoreTiming(unsigned tap,unsigned sweep) {impl->timing.restore(tap,sweep);}
 uint32_t Runtime::randomState() const {return impl->player.random.state();}

@@ -5,10 +5,10 @@
 namespace cumulus {
 void Scheduler::begin(int n) {
     frames=n;
-    std::fill_n(lanes,13,Lane{});
+    std::fill_n(lanes,laneCount,Lane{});
 }
 void Scheduler::bind(uint32_t id,Queue q) {
-    if(id<100 || id>112 || q.count<=0 || !q.read || lanes[id-100].queue.read) {
+    if(id<100 || id>lastParameter || q.count<=0 || !q.read || lanes[id-100].queue.read) {
         ++invalid;
         return;
     }
@@ -44,15 +44,17 @@ void Scheduler::advance(Session& s,int offset) {
     for(int id:order) {
         auto& l=lanes[id];
         if(!l.ready) continue;
-        if(id<9 && offset==0) l.previous=s.active.values[id];
+        if(continuous(id) && offset==0) l.previous=level(s.active,id);
         while(l.ready && l.next==offset) {
             apply(s,id,l.value);
             l.previous=l.value;
             l.before=l.next;
             fetch(l);
         }
-        if(id<9 && !handoff[id] && l.ready && l.before!=offset)
-            s.active.values[id]=l.previous+(l.value-l.previous)*double(offset-l.before)/(l.next-l.before);
+        if(continuous(id) && !handoff[id] && l.ready && l.before!=offset) {
+            double ramp=l.previous+(l.value-l.previous)*double(offset-l.before)/(l.next-l.before);
+            level(s.active,id)=ramp;
+        }
     }
 }
 }

@@ -20,6 +20,25 @@ tresult Controller::initialize(FUnknown* host) {
     parameters.addParameter(mode);
     parameters.addParameter(STR16("Bypass"),nullptr,1,0,
         ParameterInfo::kCanAutomate|ParameterInfo::kIsBypass,112);
+    // Beads additions (BEADS_UPDATE.md): tempo sync and per-grain scatter.
+    parameters.addParameter(STR16("Sync"),nullptr,1,0,ParameterInfo::kCanAutomate,113);
+    const TChar* scatter[]={STR16("Position Scatter"),STR16("Size Scatter"),STR16("Pitch Scatter")};
+    for(int i=0;i<3;++i) {
+        // Left of center drifts, right of center scatters each grain.
+        auto param=new RangeParameter(scatter[i],114+i,STR16("%"),-100,100,0);
+        param->setPrecision(1);
+        parameters.addParameter(param);
+    }
+    // Tape character and Feedback boost, off at zero.
+    for(auto [name,id]:{std::pair{STR16("Tape"),117},std::pair{STR16("Feedback Boost"),118}}) {
+        auto param=new RangeParameter(name,ParamID(id),STR16("%"),0,100,0);
+        param->setPrecision(1);
+        parameters.addParameter(param);
+    }
+    // Grain Envelope: left percussive, right reverse, center the Texture shape.
+    auto envelope=new RangeParameter(STR16("Envelope"),119,STR16("%"),-100,100,0);
+    envelope->setPrecision(1);
+    parameters.addParameter(envelope);
     return kResultOk;
 }
 }
@@ -30,6 +49,11 @@ void Controller::synchronize(const Display& d) {
     setParamNormalized(110,0);
     setParamNormalized(111,d.mode/3.);
     setParamNormalized(112,d.bypass);
+    setParamNormalized(113,d.sync);
+    for(int i=0;i<3;++i) setParamNormalized(114+i,d.scatter[i]);
+    setParamNormalized(117,d.tape);
+    setParamNormalized(118,d.boost);
+    setParamNormalized(119,d.envelope);
     setDirty(true);
     if(componentHandler) componentHandler->restartComponent(kParamValuesChanged);
 }

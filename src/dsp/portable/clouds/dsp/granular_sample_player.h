@@ -96,6 +96,11 @@ class GranularSamplePlayer {
     } else {
       grain_rate_phasor_ = -1000.0f;
     }
+    if (parameters.granular.clocked) {
+      // Cumulus: a tempo grid supplies every onset through presses.
+      p = -1.0f;
+      grain_rate_phasor_ = -1000.0f;
+    }
 
     // Build a list of available grains.
     int32_t num_available_grains = FillAvailableGrainsList();
@@ -106,7 +111,9 @@ class GranularSamplePlayer {
       grain_rate_phasor_ += 1.0f;
       bool seed_probabilistic = random.GetFloat() < p
           && target_num_grains > num_grains_;
-      bool seed_deterministic = target_num_grains > 0 && grain_rate_phasor_ >= space_between_grains;
+      // Cumulus: clocked mode starts grains only from presses (tempo sync).
+      bool seed_deterministic = !parameters.granular.clocked &&
+          target_num_grains > 0 && grain_rate_phasor_ >= space_between_grains;
       // Preserve the firmware's single onset on coincidence. Additional
       // button edges at this sample have priority over automatic starts.
       int requests = presses[t] ? presses[t] : int(seed_probabilistic || seed_deterministic);
@@ -205,11 +212,25 @@ class GranularSamplePlayer {
       GrainQuality quality) {
     float position = parameters.position;
     float pitch = parameters.pitch;
+    float size_parameter = parameters.size;
     float window_shape = parameters.granular.window_shape;
-    float grain_size = Interpolate(lut_grain_size, parameters.size, 256.0f);
+    float pan = 0.5f + parameters.stereo_spread * (random.GetFloat() - 0.5f);
+    // Cumulus: per-grain scatter after Beads. Each amount blends this
+    // grain's value toward a random one. Nothing is drawn at zero, so the
+    // random sequence matches upstream.
+    const Parameters::Granular& g = parameters.granular;
+    if (g.position_scatter > 0.0f) {
+      position += (random.GetFloat() - position) * g.position_scatter;
+    }
+    if (g.size_scatter > 0.0f) {
+      size_parameter += (random.GetFloat() - size_parameter) * g.size_scatter;
+    }
+    if (g.pitch_scatter > 0.0f) {
+      pitch += (random.GetFloat() - 0.5f) * 24.0f * g.pitch_scatter;
+    }
+    float grain_size = Interpolate(lut_grain_size, size_parameter, 256.0f);
     float pitch_ratio = SemitonesToRatio(pitch);
     float inv_pitch_ratio = SemitonesToRatio(-pitch);
-    float pan = 0.5f + parameters.stereo_spread * (random.GetFloat() - 0.5f);
     float gain_l, gain_r;
     if (num_channels_ == 1) {
       gain_l = Interpolate(lut_sin, pan, 256.0f);
@@ -252,7 +273,8 @@ class GranularSamplePlayer {
         window_shape,
         gain_l,
         gain_r,
-        quality);
+        quality,
+        parameters.granular.envelope_skew);
     ONE_POLE(grain_size_hint_, grain_size, 0.1f);
   }
 

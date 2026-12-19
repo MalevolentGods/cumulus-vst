@@ -17,7 +17,7 @@ struct Rig {
     IPtr<PlugProvider> provider;
     FUnknownPtr<IAudioProcessor> audio;
     HostProcessData data;
-    ParameterChanges events{13};
+    ParameterChanges events{20};
     int rate;
     Rig(const VST3::Hosting::PluginFactory& factory,const VST3::Hosting::ClassInfo& info,int hz=48000)
         :provider(owned(new PlugProvider(factory,info,true))),rate(hz) {
@@ -82,3 +82,5 @@ struct Rig {
 };
 void granularModule(const VST3::Hosting::PluginFactory&,const VST3::Hosting::ClassInfo&);
 void automationModule(const VST3::Hosting::PluginFactory&,const VST3::Hosting::ClassInfo&);
+void motionModule(const VST3::Hosting::PluginFactory&,const VST3::Hosting::ClassInfo&);
+void characterModule(const VST3::Hosting::PluginFactory&,const VST3::Hosting::ClassInfo&);

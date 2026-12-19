@@ -3,6 +3,7 @@
 #include "Display.h"
 #include "Scheduler.h"
 #include "Exchange.h"
+#include "Motion.h"
 namespace cumulus {
 class Engine {
     Runtime runtime;
@@ -11,12 +12,17 @@ class Engine {
     uint64_t preparedRevision{};
     void discardSpectrum(Exchange&);
     Clock clock;
-    Presses pending{};
+    Presses pending{},steps{};
+    BeatGrid grid;
+    // One host frame of the Sync grid: true when a Granular step begins.
+    bool beat(const Sound& s) {
+        return grid.next(s.sync && s.mode==0?gridStep(s.values[3]):0);
+    }
     struct Dry {Frame sample; float blend; bool bypass;};
     Dry dry[384]{};
     Frame ready[384]{};
     // The render path only needs the Freeze bit, never the capture handle.
-    struct Job {Frame input; RenderControls sound; unsigned presses; int slot; bool gate,frozen;};
+    struct Job {Frame input; RenderControls sound; unsigned presses; int slot; bool gate,frozen,beat;};
     Job jobs[4];
     bool pristine=true;
     int head=0,delay=192,rate=48000,attack=0;
@@ -27,9 +33,9 @@ class Engine {
         return output;
     }
     void finish(int destination,Frame wet);
-    void service(Frame,const RenderControls&,unsigned,int,bool,bool);
+    void service(Frame,const RenderControls&,unsigned,int,bool,bool,bool);
     void service(const Job& j) {
-        service(j.input,j.sound,j.presses,j.slot,j.gate,j.frozen);
+        service(j.input,j.sound,j.presses,j.slot,j.gate,j.frozen,j.beat);
     }
     void drain();
     void transition(Session&,Exchange&);
@@ -47,6 +53,11 @@ public:
         d.gate=scheduler.gate;
     }
     void setup(int rate);
+    // Once per callback, before its frames.
+    void transport(const Transport& t) {
+        grid.begin(t,rate);
+        runtime.tempo(safeTempo(t));
+    }
     void restore(const Sound&,Exchange&);
     void command(Command,Session&,Exchange&);
     void reset(Session&,Exchange&);
@@ -78,7 +89,7 @@ public:
     // controls now but write the dry delay in service order.
     Frame enqueue(Frame input,const Sound& sound) {
         pristine=false;
-        jobs[(front+queued++)%4]={input,sound,scheduler.presses,head,scheduler.gate,sound.frozen()};
+        jobs[(front+queued++)%4]={input,sound,scheduler.presses,head,scheduler.gate,sound.frozen(),beat(sound)};
         scheduler.presses=0;
         return takeOutput();
     }

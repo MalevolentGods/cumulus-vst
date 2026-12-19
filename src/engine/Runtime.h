@@ -15,7 +15,11 @@ public:
     explicit Runtime(uint32_t seed=1);
     ~Runtime();
     void reset(uint32_t seed=1,unsigned quality=0) noexcept;
-    void render(const Pcm*,Pcm*,Frame*,const RenderControls&,bool,const Presses&,bool gate=false,bool externalClock=false) noexcept;
+    // grid: Sync steps per core frame (Granular only), or null.
+    void render(const Pcm*,Pcm*,Frame*,const RenderControls&,bool,const Presses&,bool gate=false,
+                bool externalClock=false,const Presses* grid=nullptr) noexcept;
+    // Host tempo for synced Looping Delay. Kept across resets.
+    void tempo(double bpm) noexcept;
     uint32_t randomState() const;
     uint64_t starts() const;
     uint64_t drops() const;

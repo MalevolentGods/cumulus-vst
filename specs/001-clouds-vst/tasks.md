@@ -154,6 +154,23 @@ For T033–T034 exercise R7 on the live and standard stereo Granular formats ava
 - [ ] T074 [P] Resolve every X flag or ambiguity using the contract question and independent two-listener comparisons. Record musical rationale, measured delta, evidence, reviewer and disposition for each departure in `tests/differences.md`. Reopen affected reviews when inputs change.
 - [ ] T075 Run the quickstart release profile on the Mac via `tools/validate.py`. Have the release owner verify matching builds, complete coverage, compatibility, reviews, constitution evidence and resolved failures in `artifacts/release/summary.txt`. Block release on any outstanding item.
 
+### Beads tempo sync and scatter, December 19
+
+Outside the original task list: parameters 113–116 (Sync and Position, Size
+and Pitch scatter) and component state version 2, described in
+`BEADS_UPDATE.md` and `contracts/state.md`. Version 1 streams load unchanged
+and the version 1 compatibility corpus still replays bit-exactly. Mac fast
+and host profiles pass. A version 2 compatibility corpus is still needed
+before release (T071).
+
+Later the same day: Tape (117) and Feedback boost (118), component state
+version 3. Version 1 still replays bit-exactly; Mac fast and host and Zeus
+fast profiles pass.
+
+Then the grain Envelope (119), component state version 4, completing the
+five Beads items. Mac fast and host and Zeus fast profiles pass. Cut the
+release corpus (T071) at version 4.
+
 ### Qualification checkpoint, December 17
 
 T063 remains open. The Mac identity matches and Zeus now has the approved

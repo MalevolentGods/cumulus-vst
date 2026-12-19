@@ -4,7 +4,7 @@ namespace cumulus {
 void Engine::clear() {
     head=attack=0;
     queued=front=0;
-    pending={};
+    pending=steps={};
     std::fill_n(dry,384,Dry{});
     std::fill_n(ready,384,Frame{});
     clock.clear();
@@ -27,6 +27,7 @@ void Engine::reset(Session& s,Exchange& exchange) {
     scheduler={};
     mode=cleared=0;
     runtime.reset();
+    grid.reset();
     pristine=true;
     clear();
     ++s.generation;
@@ -125,7 +126,7 @@ void Engine::finish(int destination,Frame wet) {
                              mix(original.sample.r,wet.r,original.blend)};
 }
 void Engine::service(Frame input,const RenderControls& sound,unsigned triggers,int slot,
-                     bool gate,bool frozen) {
+                     bool gate,bool frozen,bool beat) {
     // Apply the insertion ramp in enabled sample order, even if this
     // input waited in the queue across a control or bypass transition.
     float blend=float(sound.values[5]);
@@ -139,9 +140,13 @@ void Engine::service(Frame input,const RenderControls& sound,unsigned triggers,i
     if(sound.mode==3 && clock.coreTick()) runtime.serviceSpectrum();
     auto& presses=pending[clock.offset()];
     presses=uint8_t(std::min(255u,presses+triggers));
+    if(beat) {
+        auto& step=steps[clock.offset()];
+        step=uint8_t(std::min(255,step+1));
+    }
     auto processed=clock.step(input,[&](const Pcm* in, Frame* result){
-        runtime.render(in,nullptr,result,sound,frozen,pending,gate,true);
-        pending={};
+        runtime.render(in,nullptr,result,sound,frozen,pending,gate,true,sound.sync?&steps:nullptr);
+        pending=steps={};
     });
     finish((slot+clock.padding())%delay,processed);
 }
@@ -164,10 +169,11 @@ Frame Engine::process(Frame input,const Session& s) {
     }
     drain();
     if(s.bypass) {
+        grid.next(0);
         dry[head]={input,0,true};
         finish((head+clock.padding())%delay,{});
     } else {
-        service(input,s.active,scheduler.presses,head,scheduler.gate,s.active.frozen());
+        service(input,s.active,scheduler.presses,head,scheduler.gate,s.active.frozen(),beat(s.active));
         scheduler.presses=0;
     }
     return takeOutput();

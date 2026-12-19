@@ -64,7 +64,8 @@ class Grain {
       float window_shape,
       float gain_l,
       float gain_r,
-      GrainQuality recommended_quality) {
+      GrainQuality recommended_quality,
+      float skew = 0.0f) {
     pre_delay_ = pre_delay;
     width_ = width;
     first_sample_ = (start + buffer_size) % buffer_size;
@@ -79,6 +80,13 @@ class Grain {
       envelope_smoothness_ = 0.0f;
       envelope_slope_ = 0.5f / (window_shape + 0.01f);
     }
+    // Cumulus: Beads-style envelope skew. The triangle's peak moves from the
+    // middle of the grain (skew 0, exactly the upstream shape) toward the
+    // start (percussive, negative skew) or the end (reverse, positive skew).
+    float peak = 1.0f + skew * 0.98f;
+    envelope_peak_ = peak;
+    envelope_rise_ = skew == 0.0f ? 1.0f : 1.0f / peak;
+    envelope_fall_ = skew == 0.0f ? 1.0f : 1.0f / (2.0f - peak);
     active_ = true;
     gain_l_ = gain_l;
     gain_r_ = gain_r;
@@ -90,11 +98,13 @@ class Grain {
     const float increment = envelope_phase_increment_;
     const float smoothness = envelope_smoothness_;
     const float slope = envelope_slope_;
+    const float peak = envelope_peak_;
+    const float rise = envelope_rise_;
+    const float fall = envelope_fall_;
 
     float phase = envelope_phase_;
     while (size--) {
-      float gain = phase;
-      gain = gain >= 1.0f ? 2.0f - gain : gain;
+      float gain = phase >= peak ? (2.0f - phase) * fall : phase * rise;
       if (use_lut_for_envelope) {
         if (quality == GRAIN_QUALITY_HIGH) {
           float window = 0.0f;
@@ -190,6 +200,9 @@ class Grain {
   float envelope_slope_;
   float envelope_phase_;
   float envelope_phase_increment_;
+  float envelope_peak_;
+  float envelope_rise_;
+  float envelope_fall_;
 
   float gain_l_;
   float gain_r_;

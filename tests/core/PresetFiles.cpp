@@ -34,6 +34,47 @@ int main() {
     require(!decodePreset("Cumulus preset v1\nmode Wobble\n" + text.substr(text.find("position"))));
     require(decodePreset(text + "comment from a newer build\n"));
 
+    // Sync and scatter (BEADS_UPDATE.md) round trip too. Files written
+    // before they existed load with Sync off and scatter centered.
+    PresetValues moving{0, sound.values, true, {.1, .9, .65}};
+    auto motion = decodePreset(encodePreset(moving));
+    require(motion && motion->sync && motion->scatter == moving.scatter);
+    require(text.find("sync 0") != std::string::npos);
+    std::string older;
+    for (size_t at = 0; at < text.size();) {
+        auto end = text.find('\n', at) + 1;
+        auto line = text.substr(at, end - at);
+        if (line.rfind("sync", 0) && line.find("scatter") == std::string::npos) older += line;
+        at = end;
+    }
+    auto legacy = decodePreset(older);
+    require(older.find("scatter") == std::string::npos && legacy && !legacy->sync);
+    require(legacy->scatter == (std::array<double, 3>{.5, .5, .5}));
+    require(!decodePreset(text + "pitchscatter 1.5\n"));
+    require(!decodePreset(text + "sync 2\n"));
+
+    // Tape and Feedback boost round trip; older files load with both at zero.
+    PresetValues worn{1, sound.values, false, {.5, .5, .5}, .65, .25};
+    auto character = decodePreset(encodePreset(worn));
+    require(character && character->tape == .65 && character->boost == .25);
+    std::string plain;
+    for (size_t at = 0; at < text.size();) {
+        auto end = text.find('\n', at) + 1;
+        auto line = text.substr(at, end - at);
+        if (line.rfind("tape", 0) && line.rfind("boost", 0) && line.rfind("envelope", 0)) plain += line;
+        at = end;
+    }
+    auto untouched = decodePreset(plain);
+    require(text.find("tape 0") != std::string::npos && plain.find("tape") == std::string::npos);
+    require(untouched && untouched->tape == 0 && untouched->boost == 0);
+    require(!decodePreset(text + "tape -0.1\n"));
+    require(!decodePreset(text + "boost nan\n"));
+    // Envelope likewise; older files load centered.
+    PresetValues shaped{0, sound.values, false, {.5, .5, .5}, 0, 0, .1};
+    auto envelope = decodePreset(encodePreset(shaped));
+    require(envelope && envelope->envelope == .1 && untouched->envelope == .5);
+    require(!decodePreset(text + "envelope 1.2\n"));
+
     // An empty or missing folder lists nothing; saving creates it.
     require(scanUserPresets(folder).empty());
     require(saveUserPreset(folder, "b second", sound, false) == SaveResult::Saved);

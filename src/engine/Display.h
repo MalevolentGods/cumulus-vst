@@ -6,12 +6,14 @@ namespace cumulus {
 struct Display {
     uint64_t clearSequence{},triggers{},generation{},captured{},marked{},applied{};
     std::array<double,9> values=Sound{}.values;
+    std::array<double,3> scatter=Sound{}.scatter;
     std::array<float,512> bins{};
     std::array<float,64> voices{};
+    double tape{},boost{},envelope{.5};
     float input{},output{},start{},width{},duration{};
     unsigned cleared{},mask{},tap{},sweep{},count{},head{},valid{},capacity=32696;
     uint8_t mode{},quality{};
-    bool gate{},frozen{},bypass{},point{},invalid{},recovery{};
+    bool gate{},frozen{},bypass{},point{},invalid{},recovery{},sync{};
 };
 struct Region {float start,width,duration,travel;};
 Region region(double position,double size,double pitch,unsigned quality=0);

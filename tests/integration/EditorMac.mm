@@ -74,7 +74,7 @@ void editorMac(const VST3::Hosting::PluginFactory& factory,const VST3::Hosting::
         auto controller=r.provider->getControllerPtr();
         VERIFY(controller->setComponentHandler(&handler)==kResultOk);
         auto plug=owned(controller->createView(ViewType::kEditor));
-        NSWindow* window=[[CumulusTestWindow alloc] initWithContentRect:NSMakeRect(0,0,900,790)
+        NSWindow* window=[[CumulusTestWindow alloc] initWithContentRect:NSMakeRect(0,0,900,968)
             styleMask:NSWindowStyleMaskBorderless backing:NSBackingStoreBuffered defer:NO];
         auto parent=window.contentView;
         VERIFY(plug->attached((__bridge void*)parent,kPlatformTypeNSView)==kResultOk);
@@ -137,11 +137,19 @@ void editorMac(const VST3::Hosting::PluginFactory& factory,const VST3::Hosting::
         auto expectPreset=[&](int index) {
             const auto& p=cumulus::presets[index];
             std::vector<int> want{1,111,1111,-111};
+            // Presets also set Sync, the three scatter controls, Tape,
+            // Feedback boost and Envelope.
             for(int id=100;id<109;++id) {want.insert(want.end(),{id,id+1000,-id});}
+            for(int id=113;id<120;++id) {want.insert(want.end(),{id,id+1000,-id});}
             want.push_back(-1);
             VERIFY(handler.events==want);
             VERIFY(controller->getParamNormalized(111)==p.mode/3.);
             for(int i=0;i<9;++i) VERIFY(std::abs(controller->getParamNormalized(100+i)-p.values[i])<1e-9);
+            VERIFY(controller->getParamNormalized(113)==p.sync);
+            for(int i=0;i<3;++i) VERIFY(std::abs(controller->getParamNormalized(114+i)-p.scatter[i])<1e-9);
+            VERIFY(std::abs(controller->getParamNormalized(117)-p.tape)<1e-9);
+            VERIFY(std::abs(controller->getParamNormalized(118)-p.boost)<1e-9);
+            VERIFY(std::abs(controller->getParamNormalized(119)-p.envelope)<1e-9);
             handler.events.clear();
         };
         preset(view,5);  // Tape Stretch stays outside Spectral: no confirmation
@@ -172,6 +180,47 @@ void editorMac(const VST3::Hosting::PluginFactory& factory,const VST3::Hosting::
         VERIFY(handler.events.empty());
         userPreset(view,0);
         expectPreset(8);
+        // Motion row: Sync toggles parameter 113, scatter dials drag 114–116.
+        clickEditor(view,120,830);
+        VERIFY((handler.events==std::vector<int>{113,1113,-113}) && controller->getParamNormalized(113)==1);
+        handler.events.clear();
+        for(int i=0;i<3;++i) {
+            double cx=395+190*i;
+            pointer(view,NSEventTypeLeftMouseDown,cx,830);
+            pointer(view,NSEventTypeLeftMouseDragged,cx,790);
+            pointer(view,NSEventTypeLeftMouseUp,cx,790);
+            VERIFY(handler.events.size()>=3 && handler.events.front()==114+i && handler.events.back()==-114-i);
+            VERIFY(controller->getParamNormalized(114+i)>.55);
+            handler.events.clear();
+        }
+        idle();
+        snapshot(view,"editor-motion");
+        // A scattered preset shows its own values.
+        preset(view,10);
+        expectPreset(10);
+        // Atmosphere: Boost (118) and Tape (117) sit beside Feedback and Reverb.
+        // Envelope (119) is the sixth Grain dial.
+        for(auto [cx,id]:{std::pair{324.,118},std::pair{492.,117}}) {
+            pointer(view,NSEventTypeLeftMouseDown,cx,630);
+            pointer(view,NSEventTypeLeftMouseDragged,cx,590);
+            pointer(view,NSEventTypeLeftMouseUp,cx,590);
+            VERIFY(handler.events.size()>=3 && handler.events.front()==id && handler.events.back()==-id);
+            VERIFY(controller->getParamNormalized(id)>.05);
+            handler.events.clear();
+        }
+        pointer(view,NSEventTypeLeftMouseDown,793,418);
+        pointer(view,NSEventTypeLeftMouseDragged,793,378);
+        pointer(view,NSEventTypeLeftMouseUp,793,378);
+        VERIFY(handler.events.size()>=3 && handler.events.front()==119 && handler.events.back()==-119);
+        VERIFY(controller->getParamNormalized(119)>.55);
+        handler.events.clear();
+        idle();
+        snapshot(view,"editor-character");
+        // Presets with Tape and boost, and with a reverse Envelope.
+        preset(view,14);
+        expectPreset(14);
+        preset(view,16);
+        expectPreset(16);
         std::filesystem::remove_all(presetFolder);
         VERIFY(plug->removed()==kResultOk);
         controller->setComponentHandler(nullptr);

@@ -53,6 +53,14 @@ struct Parameters {
     float window_shape;
     float stereo_spread;
     bool use_deterministic_seed;
+    // Cumulus additions after Beads. Zero leaves the upstream behavior.
+    // clocked: only presses start grains (tempo sync supplies them).
+    bool clocked;
+    float position_scatter;
+    float size_scatter;
+    float pitch_scatter;
+    // Envelope skew, -1 percussive to +1 reverse; 0 is the upstream shape.
+    float envelope_skew;
   } granular;
 
   struct Spectral {

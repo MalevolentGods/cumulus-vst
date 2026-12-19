@@ -7,6 +7,12 @@ import wave
 from array import array
 
 
+
+# Component state sizes (version 4) the private copy-control plug-in writes:
+# the default session, one held sound and two held sounds. Keep
+# tools/host/TagMonitor.cpp in step.
+COPY_SIZES={146,131031,261864}
+
 def recorded(lanes):
     by_id={lane["param"]:lane["points"] for lane in lanes}
     if len(lanes)!=12 or set(by_id)!={f"plugin_track_0_{i}" for i in range(12)}:
@@ -68,7 +74,7 @@ def compare_export_audio(live, export, normalize):
 
 def delivered(lanes, points):
     """Check the first playable sample at or after each recorded edit."""
-    if any(not 100<=pid<=112 or not 0<=v<=1 for _,pid,v in points):
+    if any(not 100<=pid<=119 or not 0<=v<=1 for _,pid,v in points):
         raise ValueError("Invalid parameter or automation value")
     for name,lane in recorded(lanes).items():
         pid=100+int(name.split("_")[-1])
@@ -101,15 +107,17 @@ def fingerprint(blob, key, lanes, tag):
     start=18
     track=dict(id=key,bypass=bool(blob[16]),lanes=lanes)
     for name in ("active","point"):
-        end=start+79+struct.unpack_from("<I",blob,start+75)[0]
+        # State v4 sound: 3 flags, 9 values, Sync, 3 scatter values, Tape,
+        # Feedback boost, Envelope, capture length.
+        end=start+128+struct.unpack_from("<I",blob,start+124)[0]
         sound=blob[start:end]
-        if sound[:3]!=bytes([0,0,1]) or sound[79]!=1:
+        if sound[:3]!=bytes([0,0,1]) or sound[128]!=1:
             raise ValueError("Expected frozen Granular audio")
-        frames=struct.unpack_from("<I",sound,86)[0]
-        if frames!=32696 or len(sound)!=90+4*frames:
+        frames=struct.unpack_from("<I",sound,135)[0]
+        if frames!=32696 or len(sound)!=139+4*frames:
             raise ValueError("Incomplete native capture")
         for c,f in enumerate(tag):
-            pcm=array("h",sound[90+2*c*frames:90+2*(c+1)*frames])
+            pcm=array("h",sound[139+2*c*frames:139+2*(c+1)*frames])
             def energy(hz):
                 angle=math.tau*hz/32000
                 return abs(sum(x*complex(math.cos(angle*i),math.sin(angle*i)) for i,x in enumerate(pcm)))
@@ -226,7 +234,7 @@ def score_stress(folder):
     closed=[int(e["value"]) for e in events if e["action"]=="close" and int(e["block"])>=15000]
     workload=(counts==dict(open=180,close=180,stall=90,save=3600,quality=90)
               and [int(e["value"]) for e in events if e["action"]=="quality"]==[i%4 for i in range(1,91)])
-    frozen_saves=sum(int(e["value"])>97 for e in events if e["action"]=="save")
+    frozen_saves=sum(int(e["value"])>146 for e in events if e["action"]=="save")
     result=dict(held_saves=frozen_saves,rate=96000,frames=64,callbacks=2700000,late_periods=late,max_wake_ns=wake,
                 events=counts,workload=workload,closed_footprint_delta=closed[-1]-closed[0],timing={})
     cold=[]
@@ -371,7 +379,7 @@ def copy_control(windows, records):
             raise ValueError("Control stream mismatch")
         by_size.setdefault(size, []).append(ns)
         window["action"] = f"copy_{size}"
-    if set(by_size) != {97,130982,261766}:
+    if set(by_size) != COPY_SIZES:
         raise ValueError("Incomplete control sizes")
     return {str(n): dict(count=len(values), max_write_ns=max(values),
                          mean_write_ns=sum(values)/len(values)) for n,values in by_size.items()}
@@ -385,7 +393,7 @@ def save_breakdown(log, payload_sizes):
         if not line.startswith("C6_STATE_NS "):
             continue
         size, component, encoding, xml, total = map(int, line.split()[1:])
-        if size in (0,97):
+        if size in (0,146):
             continue
         sizes.append(size)
         other = total - component - encoding - xml

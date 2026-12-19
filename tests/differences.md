@@ -18,6 +18,9 @@ motion and release without a new click or level jump?”
 | One trigger bit per quantum | Ordered starts up to voice count to preserve rapid gestures | G3 | Pending | Open |
 | Timing advances only in selected looper | Count all enabled time for predictable tap expiry | V2, C5 | Pending | Open |
 | Raw buffer persistence | Restore held captures with fresh readers, tails and tap timeout | C5, E3 | Pending | Open |
+| Beads additions, off by default | Sync and Position, Size and Pitch scatter (`BEADS_UPDATE.md`) add tempo-locked onsets and per-grain randomness that Clouds lacks | `motion`, `module_motion` | None at defaults: all version 1 compatibility renders are byte-identical (`tools/compat.py`); new behavior only when a control moves | Open: listening review |
+| Tape and Feedback boost, off by default | Tape adds wow, flutter, a lowpass and loop saturation; Feedback boost drives the loop up to three times under a limiter and soft clip, with a limiter before the reverb (`BEADS_UPDATE.md`) | `character`, `module_character` | None at zero: version 1 compatibility renders stay byte-identical; both stages are skipped outright | Open: listening review |
+| Grain Envelope, centered by default | Envelope moves each grain's envelope peak toward the start (percussive) or end (reverse), after Beads (`BEADS_UPDATE.md`) | `character`, `module_character` | None at center: the envelope arithmetic is exact and version 1 compatibility renders stay byte-identical | Open: listening review |
 
 ## Mac voice comparison, 2026-12-16
 
