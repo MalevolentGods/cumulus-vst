@@ -1,11 +1,50 @@
-"""Independent little-endian v1 state fixtures and recomputed CRC mutations."""
+"""Independent little-endian state fixtures and recomputed CRC mutations.
+
+Version 1 fixtures stay byte-identical to the released format. Each valid one
+also gets a `.upgraded` file: the version 2 stream it must re-encode to, with
+Sync off and scatter centered (BEADS_UPDATE.md)."""
 from pathlib import Path
 import struct
 import sys
 import zlib
 
-def packet(payload):
-    return b'CMLS'+struct.pack('<HHII',1,0,len(payload),zlib.crc32(payload))+payload
+def packet(payload,version=1):
+    return b'CMLS'+struct.pack('<HHII',version,0,len(payload),zlib.crc32(payload))+payload
+
+
+def upgrade(raw):
+    """Version 2 equivalent of a valid version 1 stream."""
+    assert raw[:8]==b'CMLS\1\0\0\0'
+    payload=raw[16:]
+    out=bytearray(payload[:2])
+    rest=payload[2:]
+    for _ in range(1+payload[1]):
+        out+=rest[:75]+b'\0'+struct.pack('<3d',.5,.5,.5)
+        size,=struct.unpack_from('<I',rest,75)
+        out+=rest[75:79+size]
+        rest=rest[79+size:]
+    assert not rest
+    return packet(bytes(out),2)
+
+
+def sound2(sync=0,scatter=(.5,.5,.5),position=.2,mode=0):
+    return struct.pack('<BBB9dB3dI',mode,0,0,position,.4,.5,.2,.5,.45,.35,0,0,sync,*scatter,0)
+
+
+def version2(root):
+    for name,a,b in [('v2-live',sound2(),None),('v2-sync',sound2(1,(0,1,.25),.7,2),None),
+                     ('v2-point',sound2(1,(.9,.5,.1)),sound2(0,(1,0,.5),.3))]:
+        payload=bytes((0,int(b is not None)))+a+(b or b'')
+        (root/(name+'.good')).write_bytes(packet(payload,2))
+    for n,(pos,data) in enumerate([(75,b'\2'),(76,struct.pack('<d',float('nan'))),
+                                   (84,struct.pack('<d',1.5)),(92,struct.pack('<d',-.1))]):
+        buf=bytearray(b'\0\0'+sound2())
+        buf[2+pos:2+pos+len(data)]=data
+        (root/f'v2-part-{n}.bad').write_bytes(packet(bytes(buf),2))
+    (root/'v3.bad').write_bytes(packet(b'\0\0'+sound2(),3))
+    # A version 1 body labeled version 2, and the reverse, are rejected.
+    (root/'v2-short.bad').write_bytes(packet(b'\0\0'+sound(),2))
+    (root/'v1-long.bad').write_bytes(packet(b'\0\0'+sound2(),1))
 
 def sound(held=None,position=.2):
     cap=b''
@@ -76,5 +115,11 @@ def variants(root):
 
 if __name__=='__main__':
     root=Path(sys.argv[1])
+    for old in root.glob('*.*'):
+        if old.suffix in ('.good','.bad','.upgraded'):
+            old.unlink()
     corpus(root)
     variants(root)
+    for good in root.glob('*.good'):
+        good.with_suffix('.upgraded').write_bytes(upgrade(good.read_bytes()))
+    version2(root)

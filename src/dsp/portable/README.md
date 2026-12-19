@@ -11,3 +11,10 @@ state and consumes explicit press counts at each of 32 sample offsets. The
 original probability and pan draws retain their order for a single press.
 Saturation records excess presses without stealing a voice or deferring one.
 The bit reinterpretations use C++20 `std::bit_cast`.
+
+Cumulus additions after Mutable Instruments Beads (`BEADS_UPDATE.md`) extend
+`Parameters::Granular` with `clocked` and three scatter amounts. `clocked`
+turns off automatic onsets so a tempo grid can supply every start as presses.
+Each nonzero scatter amount draws one extra value per grain, after the pan
+draw. With all four at zero (the default) the player draws, schedules and
+renders exactly as before.

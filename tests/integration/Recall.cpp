@@ -63,6 +63,7 @@ void stateModule(const VST3::Hosting::PluginFactory& factory,const VST3::Hosting
     auto controller=rig.provider->getControllerPtr();
     int valid=0,invalid=0;
     for(auto& file:std::filesystem::directory_iterator("sessions")) {
+        if(file.path().extension()==".upgraded") continue;
         std::ifstream input(file.path(),std::ios::binary);
         std::vector<char> payload(std::istreambuf_iterator<char>(input),{});
         MemoryStream stream(payload.data(),payload.size());
@@ -75,8 +76,17 @@ void stateModule(const VST3::Hosting::PluginFactory& factory,const VST3::Hosting
         rig.run(0);
         VERIFY(component->getState(&after)==kResultOk);
         if(good) {
-            VERIFY(after.getSize()==payload.size());
-            VERIFY(!std::memcmp(payload.data(),after.getData(),payload.size()));
+            // Version 1 projects save back as version 2 with the Beads
+            // controls at their defaults (see the state fixtures).
+            auto expected=payload;
+            if(payload[4]==1) {
+                auto upgraded=file.path();
+                upgraded.replace_extension(".upgraded");
+                std::ifstream up(upgraded,std::ios::binary);
+                expected.assign(std::istreambuf_iterator<char>(up),{});
+            }
+            VERIFY(after.getSize()==expected.size());
+            VERIFY(!std::memcmp(expected.data(),after.getData(),expected.size()));
             if(payload[18]==3) {
                 rig.render(24000,.12f);
                 rig.point(110,1); rig.point(102,0); rig.point(104,.25);
@@ -91,5 +101,5 @@ void stateModule(const VST3::Hosting::PluginFactory& factory,const VST3::Hosting
             ++invalid;
         }
     }
-    VERIFY(valid==43 && invalid>=103);
+    VERIFY(valid==46 && invalid>=110);
 }

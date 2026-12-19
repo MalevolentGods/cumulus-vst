@@ -96,6 +96,11 @@ class GranularSamplePlayer {
     } else {
       grain_rate_phasor_ = -1000.0f;
     }
+    if (parameters.granular.clocked) {
+      // Cumulus: a tempo grid supplies every onset through presses.
+      p = -1.0f;
+      grain_rate_phasor_ = -1000.0f;
+    }
 
     // Build a list of available grains.
     int32_t num_available_grains = FillAvailableGrainsList();
@@ -205,11 +210,25 @@ class GranularSamplePlayer {
       GrainQuality quality) {
     float position = parameters.position;
     float pitch = parameters.pitch;
+    float size_parameter = parameters.size;
     float window_shape = parameters.granular.window_shape;
-    float grain_size = Interpolate(lut_grain_size, parameters.size, 256.0f);
+    float pan = 0.5f + parameters.stereo_spread * (random.GetFloat() - 0.5f);
+    // Cumulus: per-grain scatter after Beads. Each amount blends this
+    // grain's value toward a random one. Nothing is drawn at zero, so the
+    // random sequence matches upstream.
+    const Parameters::Granular& g = parameters.granular;
+    if (g.position_scatter > 0.0f) {
+      position += (random.GetFloat() - position) * g.position_scatter;
+    }
+    if (g.size_scatter > 0.0f) {
+      size_parameter += (random.GetFloat() - size_parameter) * g.size_scatter;
+    }
+    if (g.pitch_scatter > 0.0f) {
+      pitch += (random.GetFloat() - 0.5f) * 24.0f * g.pitch_scatter;
+    }
+    float grain_size = Interpolate(lut_grain_size, size_parameter, 256.0f);
     float pitch_ratio = SemitonesToRatio(pitch);
     float inv_pitch_ratio = SemitonesToRatio(-pitch);
-    float pan = 0.5f + parameters.stereo_spread * (random.GetFloat() - 0.5f);
     float gain_l, gain_r;
     if (num_channels_ == 1) {
       gain_l = Interpolate(lut_sin, pan, 256.0f);

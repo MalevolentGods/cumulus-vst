@@ -11,6 +11,9 @@ namespace cumulus {
 struct PresetValues {
     int mode{};
     std::array<double,9> values{};
+    // Parameters 113–116. Older files lack them: Sync off, scatter centered.
+    bool sync{};
+    std::array<double,3> scatter{.5,.5,.5};
 };
 struct UserPreset {
     std::string name;

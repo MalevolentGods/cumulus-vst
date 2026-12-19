@@ -2,6 +2,7 @@
 #include "Theme.h"
 #include "Presets.h"
 #include "PresetFile.h"
+#include "engine/Motion.h"
 #include "vstgui/lib/controls/ctextedit.h"
 #include "vstgui/lib/cscrollview.h"
 #include <string>
@@ -18,15 +19,23 @@ using namespace VSTGUI;
 namespace {
 using theme::mint; using theme::gold;
 constexpr CColor white=theme::ink;
-constexpr CCoord W=900,H=790;
+constexpr CCoord W=900,H=968;
 constexpr const char* names[]={"Position","Size","Pitch","Density","Texture","Dry / Wet",
                                 "Stereo spread","Feedback","Reverb"};
+constexpr const char* scatterNames[]={"Position scatter","Size scatter","Pitch scatter"};
+constexpr const char* stepNames[]={"1/1","1/2","1/4","1/8","1/8T","1/16","1/16T","1/32"};
+const char* stepName(double step) {
+    for(int i=0;i<8;++i) if(std::abs(gridSteps[i]-step)<1e-9) return stepNames[i];
+    return "";
+}
 
 }
 class Editor final : public VSTGUIEditor, public IControlListener {
     Controller& owner;
-    CControl* controls[13]{};
+    // Parameters 100–116 by ID offset; 111 (mode) has no control.
+    CControl* controls[17]{};
     CTextLabel* readings[9]{};
+    CTextLabel* motion[4]{};
     CTextLabel* hint{};
     Trigger* trigger{};
     History* history{};
@@ -50,7 +59,10 @@ class Editor final : public VSTGUIEditor, public IControlListener {
     int mode{};
     const char* notice=nullptr;
     std::optional<PresetValues> presetFor(int id) const {
-        if(id>=240 && id<240+presetCount) return PresetValues{presets[id-240].mode,presets[id-240].values};
+        if(id>=240 && id<240+presetCount) {
+            const auto& p=presets[id-240];
+            return PresetValues{p.mode,p.values,p.sync,p.scatter};
+        }
         if(id>=firstUser && id<firstUser+int(userPresets.size())) return userPresets[id-firstUser].sound;
         return std::nullopt;
     }
@@ -60,12 +72,15 @@ class Editor final : public VSTGUIEditor, public IControlListener {
     PresetValues currentSound() const {
         PresetValues p{int(std::lround(3*owner.getParamNormalized(111))),{}};
         for(int i=0;i<9;++i) p.values[i]=owner.getParamNormalized(100+i);
+        p.sync=owner.getParamNormalized(113)>=.5;
+        for(int i=0;i<3;++i) p.scatter[i]=owner.getParamNormalized(114+i);
         return p;
     }
     static bool matches(const PresetValues& a,const PresetValues& b) {
         if(a.mode!=b.mode) return false;
         for(int k=0;k<9;++k) if(std::abs(a.values[k]-b.values[k])>=5e-4) return false;
-        return true;
+        for(int k=0;k<3;++k) if(std::abs(a.scatter[k]-b.scatter[k])>=5e-4) return false;
+        return a.sync==b.sync;
     }
     void hidePopovers(CViewContainer* keep=nullptr) {
         for(auto view:{qualityList,presetList,userPanel,savePanel})
@@ -184,6 +199,8 @@ class Editor final : public VSTGUIEditor, public IControlListener {
             };
             set(111,p.mode/3.);
             for(int i=0;i<9;++i) set(100+i,p.values[i]);
+            set(113,p.sync);
+            for(int i=0;i<3;++i) set(114+i,p.scatter[i]);
             owner.finishGroupEdit();
             notice=nullptr;
             return;
@@ -225,7 +242,7 @@ class Editor final : public VSTGUIEditor, public IControlListener {
         auto sound=currentSound();
         int current=-1;
         for(int i=0;i<presetCount && current<0;++i)
-            if(matches(sound,{presets[i].mode,presets[i].values})) current=240+i;
+            if(matches(sound,*presetFor(240+i))) current=240+i;
         for(int i=0;i<int(userPresets.size()) && current<0;++i)
             if(matches(sound,userPresets[i].sound)) current=firstUser+i;
         if(presetFor(confirmation)) std::snprintf(info,sizeof info,"Confirm %s   ▾",presetName(confirmation));
@@ -259,7 +276,7 @@ class Editor final : public VSTGUIEditor, public IControlListener {
             d.cleared==1?"Spectral mode change cleared history and released Freeze.":
             d.cleared==2?"Quality change cleared history and released Freeze.":
             d.point?(d.marked?"Frozen point saved":"Live point saved"):"Mark a sound to enable Recall");
-        for(int i=0;i<13;++i) {
+        for(int i=0;i<17;++i) {
             auto control=controls[i];
             if(!control || control->isEditing()) continue;
             auto v=float(owner.getParamNormalized(100+i));
@@ -279,6 +296,28 @@ class Editor final : public VSTGUIEditor, public IControlListener {
             else std::snprintf(value,sizeof value,"%.1f %%",100*v);
             readings[i]->setText(value);
         }
+        // Motion row: what Sync does in this mode, and drift or scatter.
+        bool synced=controls[13]->getValueNormalized()>=.5;
+        {
+            char value[48];
+            auto d3=controls[3]->getValueNormalized();
+            double step=gridStep(d3);
+            if(!synced) std::snprintf(value,sizeof value,"Free timing");
+            else if(d.mode==2) std::snprintf(value,sizeof value,d.tap?"Taps override the grid":"Delay and loop in note values");
+            else if(d.mode!=0) std::snprintf(value,sizeof value,"inactive in %s",modeName(d.mode));
+            else if(step==0) std::snprintf(value,sizeof value,"Trigger only");
+            else if(d3>.53) std::snprintf(value,sizeof value,"1/16 grid   ·   %.0f %% chance",100*gridChance(d3));
+            else std::snprintf(value,sizeof value,"Grains every %s",stepName(step));
+            motion[0]->setText(value);
+            for(int i=0;i<3;++i) {
+                double v=controls[14+i]->getValueNormalized();
+                double amount=std::abs(v-.5)*200;
+                if(amount<.05) std::snprintf(value,sizeof value,"Off");
+                else if(v<.5) std::snprintf(value,sizeof value,"Drift %.0f %%",amount);
+                else std::snprintf(value,sizeof value,"Scatter %.0f %%%s",amount,d.mode?"   inactive":"");
+                motion[1+i]->setText(value);
+            }
+        }
         auto density=controls[3]->getValueNormalized();
         bool frozen=controls[9]->getValueNormalized()>=.5;
         auto freeze=static_cast<CTextButton*>(controls[9]);
@@ -295,6 +334,11 @@ class Editor final : public VSTGUIEditor, public IControlListener {
         for(auto view:{frame->getFocusView(),hovered}) {
             if(view==history) advice=d.mode==3?"Move between banks. Drag up to warp frequencies.":"Drag to select a hit. Move up for longer grains. Arrow keys adjust one axis.";
             for(int i=0;i<9;++i) if(view==controls[i]) advice=listeningHint(i,d.mode,frozen,d.tap);
+            if(view==controls[13]) advice=d.mode==2?"Sync   /   Position and Size pick note values at the host tempo.":
+                "Sync   /   Density picks a beat division on the left, a 1/16 grid with chance on the right.";
+            for(int i=0;i<3;++i) if(view==controls[14+i])
+                advice=d.mode?"Left of center the control drifts slowly. Scatter on the right needs Granular.":
+                    "Left of center the control drifts slowly. Right of center every grain gets its own value.";
         }
         if(frozen && owner.emptyHold()) advice="Empty capture   /   Release Freeze to record";
         hint->setText(advice);
@@ -328,6 +372,7 @@ public:
         frame->addView(new theme::Panel({22,508,540,712},"ATMOSPHERE","Let it drift",theme::lavender));
         frame->addView(new theme::Panel({552,508,878,712},"MEMORY","Return to a cloud you liked",gold));
         frame->addView(new theme::Cloud({682,521,896,735},gold,false));
+        frame->addView(new theme::Panel({22,724,878,892},"MOTION","Lock to the beat, let grains wander",mint));
 
         axis=label({36,130,470,152},"",mint);
         extent=label({470,130,864,152},"",theme::soft,kRightText);
@@ -371,6 +416,23 @@ public:
             theme::style(static_cast<CTextButton*>(controls[i]),i==12?theme::coral:white);
             frame->addView(controls[i]);
         }
+        // Motion row (BEADS_UPDATE.md): Sync and the three scatter dials.
+        label({50,776,190,794},"Tempo",white,kCenterText)->setFont(theme::font(13));
+        controls[13]=new CTextButton({50,814,190,846},this,113,"Sync",CTextButton::kOnOffStyle);
+        theme::style(static_cast<CTextButton*>(controls[13]),mint);
+        frame->addView(controls[13]);
+        motion[0]=label({30,856,270,876},"",theme::soft,kCenterText);
+        motion[0]->setFont(theme::font(12));
+        for(int i=0;i<3;++i) {
+            CCoord cx=395+190*i;
+            label({cx-95,776,cx+95,794},scatterNames[i],white,kCenterText)->setFont(theme::font(13));
+            auto dial=new theme::Dial({cx-34,796,cx+34,864},this,114+i,mint,true);
+            dial->setDefaultValue(.5);
+            frame->addView(dial);
+            controls[14+i]=dial;
+            motion[1+i]=label({cx-95,864,cx+95,882},"",theme::soft,kCenterText);
+            motion[1+i]->setFont(theme::font(12));
+        }
         mark=new CTextButton({568,566,718,598},this,200,"Mark");
         recall=new CTextButton({568,606,718,638},this,201,"Recall");
         resetButton=new CTextButton({568,646,718,678},this,202,"Reset");
@@ -381,14 +443,14 @@ public:
         }
         memo=label({568,684,862,704},"",gold);
         memo->setFont(theme::font(12));
-        auto rule=new CTextLabel({22,723,878,724},"");
+        auto rule=new CTextLabel({22,903,878,904},"");
         rule->setBackColor(theme::edge);
         rule->setFrameColor(theme::edge);
         rule->setMouseEnabled(false);
         frame->addView(rule);
-        hint=label({22,730,878,750},"",theme::muted);
+        hint=label({22,910,878,930},"",theme::muted);
         hint->setFont(theme::font(12));
-        status=label({22,754,878,776},"",gold);
+        status=label({22,934,878,956},"",gold);
         status->setFont(theme::font(12));
 
         // Quality list opens below its button, above everything else.

@@ -16,6 +16,10 @@ struct Capture {
 struct RenderControls {
     uint8_t mode{}, quality{};
     std::array<double,9> values{.2,.4,.5,.2,.5,.45,.35,0,0};
+    // Beads additions (state v2): tempo sync and Position, Size and Pitch
+    // scatter, normalized like parameters 113–116. Centered scatter is off.
+    bool sync{};
+    std::array<double,3> scatter{.5,.5,.5};
 };
 struct Sound : RenderControls {
     std::optional<Capture> held;

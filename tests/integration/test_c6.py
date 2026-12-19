@@ -89,35 +89,35 @@ class StressTests(unittest.TestCase):
 
     def test_copy_control(self):
         from tools.host.journey import copy_control
-        windows=[dict(action="copy",index=i,size=n) for i,n in enumerate([97,130982,261766])]
-        records=[(0,97,120),(1,130982,10000),(2,261766,20000)]
+        windows=[dict(action="copy",index=i,size=n) for i,n in enumerate([122,131007,261816])]
+        records=[(0,122,120),(1,131007,10000),(2,261816,20000)]
         # The host can read the component once at insertion before transport.
         extra=[dict(w,index=w["index"]+1) for w in windows]
-        inserted=[(0,261766,100),*((i+1,n,t) for i,n,t in records)]
-        self.assertEqual(copy_control(extra,inserted)["97"]["count"],1)
+        inserted=[(0,261816,100),*((i+1,n,t) for i,n,t in records)]
+        self.assertEqual(copy_control(extra,inserted)["122"]["count"],1)
         result=copy_control(windows,records)
-        self.assertEqual(result["130982"]["max_write_ns"],10000)
-        self.assertEqual(windows[2]["action"],"copy_261766")
-        for bad in (records[:-1], records[::-1], [*records[:2],(2,97,350)]):
+        self.assertEqual(result["131007"]["max_write_ns"],10000)
+        self.assertEqual(windows[2]["action"],"copy_261816")
+        for bad in (records[:-1], records[::-1], [*records[:2],(2,122,350)]):
             with self.assertRaises(ValueError):
                 copy_control([dict(w,action="copy") for w in windows],bad)
 
     def test_save_breakdown(self):
         from tools.host.journey import save_breakdown
-        log="C6_STATE_NS 97 12 4 10 44\nC6_STATE_NS 130982 1000 2000 3000 8000\n"
-        row=save_breakdown(log,[130982])
+        log="C6_STATE_NS 122 12 4 10 44\nC6_STATE_NS 131007 1000 2000 3000 8000\n"
+        row=save_breakdown(log,[131007])
         self.assertEqual(row["mean_us"]["other"],2.)
         self.assertEqual(row["mean_us"]["total"],8.)
         for bad in ("",log*2,log.replace("8000","5000")):
             with self.assertRaises(ValueError):
-                save_breakdown(bad,[130982])
+                save_breakdown(bad,[131007])
 
     def test_saved_parameter_snapshot(self):
         from tools.host.check_save_run import verify_parameters
         from xml.etree import ElementTree as xml
         state=xml.Element("VST3PluginState")
         values=xml.SubElement(state,"OpenStudioHostParameters")
-        for i in range(100,113):
+        for i in range(100,117):
             xml.SubElement(values,"Parameter",id=str(i),value="0.5")
         verify_parameters(state)
         for invalid in ("nan","-0.1","1.01"):

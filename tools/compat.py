@@ -1,4 +1,8 @@
-"""Pin v1 sessions, normalized queues and stereo playback from the staged module."""
+"""Pin versioned sessions, normalized queues and stereo playback from the staged module.
+
+Each release corpus under tests/compat/v<N> stays immutable. Older corpora must
+still load and render identically; their states re-encode in the current
+version as computed independently by `upgrade`."""
 from array import array
 from hashlib import sha256
 import json
@@ -14,12 +18,12 @@ import zlib
 
 ROOT=Path(__file__).resolve().parents[1]
 BASE=ROOT/"tests/compat"
-VERSION=1
+VERSION=2
 HOST=ROOT/"build"/("module_host.exe" if os.name=="nt" else "module_host")
 MODULE=ROOT/"build/scan/Cumulus.vst3"
 NAMES="Position Size Pitch Density Texture Dry/Wet Stereo_Spread Feedback Reverb Freeze Trigger Mode Bypass".split()
 DEFAULTS=[.2,.4,.5,.2,.5,.45,.35,0,0,0,0,0,0]
-IDENTITY=dict(processor="7044BEB7-D998-44DD-80E7-D12F065A7357",
+IDENTITY_V1=dict(processor="7044BEB7-D998-44DD-80E7-D12F065A7357",
               controller="AB44F18F-7A6F-408E-8A28-9DB98B74C260",
               parameters=[dict(id=100+i,name=name.replace("_"," "),default=DEFAULTS[i],
                                steps=0 if i<9 else 3 if i==11 else 1)
@@ -27,6 +31,31 @@ IDENTITY=dict(processor="7044BEB7-D998-44DD-80E7-D12F065A7357",
               normalization="Clamp [0,1]. Round discrete ties upward. Pitch = 96*x - 48 semitones.",
               modes=["Granular","Stretch","Looping Delay","Spectral"],
               spectral_limit=2**29,rate=44100,channels=2,format="float32le")
+# Version 2 adds tempo sync and per-grain scatter (BEADS_UPDATE.md).
+IDENTITY=dict(IDENTITY_V1,parameters=IDENTITY_V1["parameters"]+
+              [dict(id=113,name="Sync",default=0,steps=1)]+
+              [dict(id=114+i,name=name+" Scatter",default=.5,steps=0)
+               for i,name in enumerate(("Position","Size","Pitch"))])
+
+
+def identity(version):
+    return IDENTITY_V1 if version==1 else IDENTITY
+
+
+def upgrade(state,version):
+    """Current-version stream for a valid older one: Sync off, scatter centered."""
+    if version==VERSION:
+        return state
+    assert version==1 and state[:8]==b"CMLS\1\0\0\0"
+    payload,out=state[16:],bytearray(state[16:18])
+    rest=payload[2:]
+    for _ in range(1+payload[1]):
+        size,=struct.unpack_from("<I",rest,75)
+        out+=rest[:75]+b"\0"+struct.pack("<3d",.5,.5,.5)+rest[75:79+size]
+        rest=rest[79+size:]
+    if rest:
+        raise ValueError("Trailing bytes in a version 1 stream")
+    return b"CMLS"+struct.pack("<HHII",VERSION,0,len(out),zlib.crc32(out))+bytes(out)
 
 
 def sound(q,m,kind,position):
@@ -90,6 +119,7 @@ def generate(folder,work):
         put("input.f32",source)
         put("lanes.events",events)
         for name,state in examples():
+            state=upgrade(state,1)
             restored,pcm=replay(work,state,events,source)
             if restored!=state:
                 raise ValueError("Round trip changed "+name)
@@ -101,7 +131,7 @@ def generate(folder,work):
 
 def check(folder,version,work):
     doc=json.loads((folder/"manifest.json").read_text())
-    if doc["version"]!=version or doc["identity"]!=IDENTITY:
+    if doc["version"]!=version or doc["identity"]!=identity(version):
         raise ValueError("Changed release identity or parameter contract")
     with ZipFile(folder/"examples.zip") as archive:
         def read(name):
@@ -116,7 +146,7 @@ def check(folder,version,work):
         for name in sorted(names):
             state=read(name+".state")
             restored,pcm=replay(work,state,events,source)
-            expected=state if version==VERSION else read(f"migration-v{VERSION}/"+name+".state")
+            expected=upgrade(state,version)
             if restored!=expected or pcm!=read(name+".f32"):
                 raise ValueError("Incompatible state or render "+name)
         return len(names)
@@ -133,7 +163,8 @@ def main(create=False):
                 raise FileExistsError("Refusing to replace a versioned corpus")
             import shutil
             shutil.copytree(work/"new",dest)
-        return sum(check(BASE/f"v{i}",i,work) for i in range(1,VERSION+1))
+        # A corpus for the current version is created and reviewed at release.
+        return sum(check(BASE/f"v{i}",i,work) for i in range(1,VERSION+1) if (BASE/f"v{i}").exists())
 
 
 if __name__=="__main__":

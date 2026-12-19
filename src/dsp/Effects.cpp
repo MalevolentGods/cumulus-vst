@@ -74,7 +74,7 @@ void Runtime::Impl::effects(const RenderControls& s,bool frozen) {
     reverb.Process(output,32);
 }
 void Runtime::render(const Pcm* in,Pcm* out,Frame* wet,const RenderControls& s,bool frozen,
-                     const Presses& presses,bool gate,bool externalClock) noexcept {
+                     const Presses& presses,bool gate,bool externalClock,const Presses* grid) noexcept {
     if(impl->quality!=s.quality) reset(impl->player.random.state(),s.quality);
     auto q=qualities[s.quality];
     auto& r=*impl;
@@ -91,7 +91,7 @@ void Runtime::render(const Pcm* in,Pcm* out,Frame* wet,const RenderControls& s,b
     // Direct core renders have no host sample clock.
     if(s.mode==3 && !externalClock)
         for(unsigned i=0;i<32 && r.spectrum.busy;++i) r.spectrum.service();
-    r.play(s,presses,frozen,gate);
+    r.play(s,presses,frozen,gate,grid);
     if(q.reduced()) {
         r.up.Process(r.output,tmp,16);
         std::copy_n(tmp,32,r.output);

@@ -57,6 +57,9 @@ struct Writer {
     bool sound(const Sound& s,const Exchange& exchange) {
         add(s.mode); add(s.quality); add(uint8_t(s.frozen()));
         for(double v:s.values) add(v);
+        // Version 2: Sync and the three scatter controls.
+        add(uint8_t(s.sync));
+        for(double v:s.scatter) add(v);
         if(!s.held) {add(uint32_t(0)); return true;}
         auto c=*s.held;
         auto bank=exchange.read(c);
@@ -95,6 +98,7 @@ struct Writer {
 };
 struct Reader {
     std::span<const uint8_t> bytes;
+    uint16_t version{};
     template<class T> bool get(T& value) {
         if(bytes.size()<sizeof value) return false;
         std::memcpy(&value,bytes.data(),sizeof value);
@@ -105,6 +109,12 @@ struct Reader {
         uint8_t held;
         if(!get(s.mode)||!get(s.quality)||!get(held)||s.mode>3||s.quality>3||held>1) return false;
         for(auto& v:s.values) if(!get(v)||!(v>=0 && v<=1)) return false;
+        if(version>=2) {
+            uint8_t sync;
+            if(!get(sync) || sync>1) return false;
+            s.sync=sync;
+            for(auto& v:s.scatter) if(!get(v)||!(v>=0 && v<=1)) return false;
+        }
         uint32_t size;
         if(!get(size) || size>bytes.size()) return false;
         if(!held) return size==0;
@@ -149,7 +159,7 @@ void releaseSession(const Session& s,Exchange& exchange) {
 }
 std::vector<uint8_t> encodeState(const Session& s,const Exchange& exchange) {
     Writer w;
-    w.data={'C','M','L','S',1,0,0,0,0,0,0,0,0,0,0,0};
+    w.data={'C','M','L','S',2,0,0,0,0,0,0,0,0,0,0,0};
     w.add(uint8_t(s.bypass)); w.add(uint8_t(s.point.has_value()));
     if(!w.sound(s.active,exchange) || (s.point && !w.sound(*s.point,exchange))) return {};
     auto length=uint32_t(w.data.size()-16);
@@ -159,8 +169,11 @@ std::vector<uint8_t> encodeState(const Session& s,const Exchange& exchange) {
     return std::move(w.data);
 }
 std::optional<Session> decodeState(std::span<const uint8_t> bytes,Exchange& exchange) {
-    if(bytes.size()>maxStateBytes || bytes.size()<16 || std::memcmp(bytes.data(),"CMLS\1\0\0\0",8)) return {};
-    Reader r{bytes.subspan(8)};
+    // Version 1 (released) and 2 (Beads controls). Older streams load with
+    // Sync off and scatter centered.
+    if(bytes.size()>maxStateBytes || bytes.size()<16 || std::memcmp(bytes.data(),"CMLS",4) ||
+       (bytes[4]!=1 && bytes[4]!=2) || bytes[5] || bytes[6] || bytes[7]) return {};
+    Reader r{bytes.subspan(8),bytes[4]};
     uint32_t length,hash;
     uint8_t bypass,point;
     if(!r.get(length)||!r.get(hash)||length!=r.bytes.size()||hash!=crc(r.bytes)||

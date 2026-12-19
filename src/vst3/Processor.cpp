@@ -1,4 +1,5 @@
 #include "Plugin.h"
+#include "pluginterfaces/vst/ivstprocesscontext.h"
 #include <algorithm>
 #include <bit>
 #include <cmath>
@@ -70,17 +71,17 @@ bool Processor::singleFrame(IParameterChanges& changes,int count) {
     scheduler.crossing=false;
     // Iterate only occupied lanes, in the general scheduler's priority order.
     static constexpr auto rank=[] {
-        std::array<unsigned,13> index{};
+        std::array<unsigned,laneCount> index{};
         for(unsigned i=0;i<index.size();++i) index[Scheduler::order[i]]=i;
         return index;
     }();
-    IParamValueQueue* lanes[13];
+    IParamValueQueue* lanes[laneCount];
     unsigned occupied=0;
     for(int i=0;i<count;++i) {
         auto q=changes.getParameterData(i);
         if(!q || q->getPointCount()!=1) return false;
         auto id=q->getParameterId();
-        if(id<100 || id>112) return false;
+        if(id<100 || id>lastParameter) return false;
         unsigned iLane=rank[id-100];
         if(occupied&(1u<<iLane)) return false;
         occupied|=1u<<iLane;
@@ -109,6 +110,15 @@ tresult Processor::process(ProcessData& data) {
              data.inputs[0].numChannels!=2 || data.outputs[0].numChannels!=2 ||
              !data.inputs[0].channelBuffers32 || !data.outputs[0].channelBuffers32))
         return kResultFalse;
+    Transport transport;
+    if(auto c=data.processContext) {
+        transport.tempoValid=c->state&ProcessContext::kTempoValid;
+        transport.tempo=c->tempo;
+        transport.beatsValid=c->state&ProcessContext::kProjectTimeMusicValid;
+        transport.beats=c->projectTimeMusic;
+        transport.playing=c->state&ProcessContext::kPlaying;
+    }
+    engine.transport(transport);
     auto op=exchange.consume();
     if(op) {
         if(*op==Command::Load) applyState();
@@ -134,13 +144,13 @@ tresult Processor::process(ProcessData& data) {
         auto q=changes->getParameterData(0);
         if(q && q->getPointCount()==1) {
             auto id=q->getParameterId();
-            if(id>=100 && id<=112) {
+            if(id>=100 && id<=lastParameter) {
                 immediate=true;
                 scheduler.crossing=false;
                 applyPoint(*q,id-100);
             }
         }
-    } else if(n==1 && queues>1 && queues<=13) immediate=singleFrame(*changes,queues);
+    } else if(n==1 && queues>1 && queues<=laneCount) immediate=singleFrame(*changes,queues);
     if(edits && !immediate) events(data);
     STAMP(2);
     // A validated single-frame edit has already advanced every lane.

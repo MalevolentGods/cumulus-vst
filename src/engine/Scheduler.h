@@ -7,6 +7,11 @@ struct Queue {
     bool (*read)(void*,int,int&,double&){};
     int count{};
 };
+// Public parameter IDs are 100 through 116, one lane each.
+inline constexpr int laneCount=17;
+inline constexpr uint32_t lastParameter=100+laneCount-1;
+// The nine dials and the three scatter controls ramp between points.
+constexpr bool continuous(int lane) {return lane<9 || (lane>=14 && lane<laneCount);}
 struct Scheduler {
     struct Lane {
         Queue queue;
@@ -14,21 +19,23 @@ struct Scheduler {
         double value{},previous{};
         bool ready{};
     };
-    std::array<bool,13> handoff{};
+    std::array<bool,laneCount> handoff{};
     bool frozen{},gate{},crossing{};
     uint64_t triggers{};
     uint64_t invalid{};
     unsigned presses{};
     int frames{};
-    Lane lanes[13]{};
+    Lane lanes[laneCount]{};
     void begin(int n);
     void bind(uint32_t id, Queue);
     void advance(Session&,int offset);
-    static constexpr int order[]={12,11,0,1,2,3,4,5,6,7,8,9,10};
+    static constexpr int order[]={12,11,13,0,1,2,3,4,5,6,7,8,9,10,14,15,16};
     void apply(Session& s,int id,double value) {
         handoff[id]=false;
         bool high=value>=.5;
         if(id<9) s.active.values[id]=value;
+        else if(id==13) s.active.sync=high;
+        else if(id>=14) s.active.scatter[id-14]=value;
         else if(id==12) s.bypass=high;
         else if(id==11) {
             auto mode=uint8_t(std::lround(value*3));

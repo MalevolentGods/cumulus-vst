@@ -38,7 +38,8 @@ void prepare(Rig& r,int k,int block,const std::vector<float>& source) {
     d.numSamples=64;
     d.inputs[0].silenceFlags=d.outputs[0].silenceFlags=0;
     r.events.clearQueue();
-    for(int lane=0;lane<13;++lane) {
+    // All 17 public lanes, including Sync and scatter (113–116).
+    for(int lane=0;lane<17;++lane) {
         int32 index;
         auto q=r.events.addParameterData(100+lane,index);
         VERIFY(q);
@@ -50,6 +51,7 @@ void prepare(Rig& r,int k,int block,const std::vector<float>& source) {
             if(lane==10) v=(i<16 && i%2==0);
             if(lane==11) v=((block/7500)%4)/3.;
             if(lane==12) v=block%37==3;
+            if(lane==13) v=(block/500)%2;
             VERIFY(q->addPoint(i,v,index)==kResultOk);
         }
     }

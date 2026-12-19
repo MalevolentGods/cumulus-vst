@@ -3,6 +3,7 @@
 #include "SpectralWork.h"
 #include "engine/Quality.h"
 #include "engine/Timing.h"
+#include "engine/Motion.h"
 #include "clouds/dsp/looping_sample_player.h"
 #include "clouds/dsp/wsola_sample_player.h"
 #include "clouds/dsp/fx/pitch_shifter.h"
@@ -18,6 +19,8 @@ struct Runtime::Impl {
     void initSpectral();
     void spectral(clouds::Parameters&);
     Timing timing{};
+    double bpm{120};
+    Drift drift[3];
     unsigned mode{};
     clouds::GranularSamplePlayer player;
     clouds::WSOLASamplePlayer stretcher;
@@ -47,7 +50,7 @@ struct Runtime::Impl {
     uint64_t started,dropped;
     void initialize(uint32_t);
     void record(bool);
-    void play(const RenderControls&,const Presses&,bool frozen,bool gate);
+    void play(const RenderControls&,const Presses&,bool frozen,bool gate,const Presses* grid);
     void stretch(const clouds::Parameters&);
     void loop(const clouds::Parameters&);
     void inject(float,bool);

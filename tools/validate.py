@@ -168,11 +168,11 @@ def execute(name, folder, report):
         return "pass"
     if name=="ownership":
         run(["ctest","--test-dir",BUILD,"-C","Release","--no-tests=error",
-             "--output-on-failure","-R","^(runtime_isolation|clock_alignment|capture_ring|scheduler_edges|granular_edges)$"],
+             "--output-on-failure","-R","^(runtime_isolation|clock_alignment|capture_ring|scheduler_edges|granular_edges|motion)$"],
             folder/"engine.log")
     if name=="module":
         run(["ctest","--test-dir",BUILD,"-C","Release","--no-tests=error",
-             "--output-on-failure","-R","^module_(granular|automation|project|project_state)$"],folder/"granular.log")
+             "--output-on-failure","-R","^module_(granular|automation|motion|project|project_state)$"],folder/"granular.log")
     if case in DRIVERS:
         return external(DRIVERS[case], name, folder, report["results"][name])
     if name in ("tooling","ownership"):

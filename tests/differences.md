@@ -18,6 +18,7 @@ motion and release without a new click or level jump?”
 | One trigger bit per quantum | Ordered starts up to voice count to preserve rapid gestures | G3 | Pending | Open |
 | Timing advances only in selected looper | Count all enabled time for predictable tap expiry | V2, C5 | Pending | Open |
 | Raw buffer persistence | Restore held captures with fresh readers, tails and tap timeout | C5, E3 | Pending | Open |
+| Beads additions, off by default | Sync and Position, Size and Pitch scatter (`BEADS_UPDATE.md`) add tempo-locked onsets and per-grain randomness that Clouds lacks | `motion`, `module_motion` | None at defaults: all version 1 compatibility renders are byte-identical (`tools/compat.py`); new behavior only when a control moves | Open: listening review |
 
 ## Mac voice comparison, 2026-12-16
 

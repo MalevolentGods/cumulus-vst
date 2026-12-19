@@ -133,7 +133,7 @@ def inspect(root,seconds):
             held[k]+=data[20]
             if data[20]:
                 sizes.append(len(data))
-                captures.append(data[97:])
+                captures.append(data[122:])
         independent+=len(captures)==2 and captures[0]!=captures[1]
     continuous=False
     if len(tags)==1:

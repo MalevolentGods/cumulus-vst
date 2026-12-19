@@ -13,22 +13,33 @@ int main(int argc,char** argv) {
     for(auto& file:std::filesystem::directory_iterator(argv[1])) {
         std::ifstream in(file.path(),std::ios::binary);
         std::vector<uint8_t> bytes(std::istreambuf_iterator<char>(in),{});
+        if(file.path().extension()==".upgraded") continue;
         auto result=decodeState(bytes,*ex);
         if(file.path().extension()==".bad") {
             CHECK(!result);
             ++bad;
         } else {
-            CHECK(result && encodeState(*result,*ex)==bytes);
+            // Version 1 streams re-encode as version 2 with the Beads
+            // controls at their defaults. Version 2 streams round-trip.
+            auto upgraded=file.path();
+            upgraded.replace_extension(".upgraded");
+            auto expected=bytes;
+            if(std::filesystem::exists(upgraded)) {
+                std::ifstream up(upgraded,std::ios::binary);
+                expected.assign(std::istreambuf_iterator<char>(up),{});
+                CHECK(bytes[4]==1 && expected[4]==2);
+            } else CHECK(bytes[4]==2);
+            CHECK(result && encodeState(*result,*ex)==expected);
             ++good;
             releaseSession(*result,*ex);
         }
     }
-    CHECK(good==43 && bad>=103);
+    CHECK(good==46 && bad>=110);
     std::thread reader([&]{
         for(int i=0;i<2000;++i) {
             auto pin=ex->pin();
             auto bytes=encodeState(*pin.operator->(),*ex);
-            CHECK(bytes.size()==97 && decodeState(bytes,*ex));
+            CHECK(bytes.size()==122 && decodeState(bytes,*ex));
         }
     });
     for(int i=0;i<2000;++i) {
