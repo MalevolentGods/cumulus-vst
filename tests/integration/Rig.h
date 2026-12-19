@@ -17,7 +17,7 @@ struct Rig {
     IPtr<PlugProvider> provider;
     FUnknownPtr<IAudioProcessor> audio;
     HostProcessData data;
-    ParameterChanges events{19};
+    ParameterChanges events{20};
     int rate;
     Rig(const VST3::Hosting::PluginFactory& factory,const VST3::Hosting::ClassInfo& info,int hz=48000)
         :provider(owned(new PlugProvider(factory,info,true))),rate(hz) {

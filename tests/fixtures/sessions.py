@@ -1,9 +1,10 @@
 """Independent little-endian state fixtures and recomputed CRC mutations.
 
 Version 1 fixtures stay byte-identical to the released format. Each valid
-version 1 or 2 fixture also gets a `.upgraded` file: the version 3 stream it
-must re-encode to, with Sync off, scatter centered and Tape and Feedback boost
-at zero where the older version lacks them (BEADS_UPDATE.md)."""
+version 1, 2 or 3 fixture also gets a `.upgraded` file: the version 4 stream
+it must re-encode to, with Sync off, scatter centered, Tape and Feedback boost
+at zero and Envelope centered where the older version lacks them
+(BEADS_UPDATE.md)."""
 from pathlib import Path
 import struct
 import sys
@@ -13,15 +14,15 @@ def packet(payload,version=1):
     return b'CMLS'+struct.pack('<HHII',version,0,len(payload),zlib.crc32(payload))+payload
 
 
-VERSION=3
+VERSION=4
 # Bytes before each sound's capture length, by version.
-HEADER={1:75,2:100,3:116}
+HEADER={1:75,2:100,3:116,4:124}
 
 
 def upgrade(raw):
-    """Version 3 equivalent of a valid version 1 or 2 stream."""
+    """Version 4 equivalent of a valid version 1, 2 or 3 stream."""
     version=raw[4]
-    assert raw[:4]==b'CMLS' and version in (1,2) and raw[5:8]==b'\0\0\0'
+    assert raw[:4]==b'CMLS' and version in (1,2,3) and raw[5:8]==b'\0\0\0'
     payload=raw[16:]
     out=bytearray(payload[:2])
     rest=payload[2:]
@@ -30,7 +31,9 @@ def upgrade(raw):
         out+=rest[:head]
         if version<2:
             out+=b'\0'+struct.pack('<3d',.5,.5,.5)
-        out+=struct.pack('<2d',0,0)
+        if version<3:
+            out+=struct.pack('<2d',0,0)
+        out+=struct.pack('<d',.5)
         size,=struct.unpack_from('<I',rest,head)
         out+=rest[head:head+4+size]
         rest=rest[head+4+size:]
@@ -73,10 +76,29 @@ def version3(root):
         buf=bytearray(b'\0\0'+sound3())
         buf[2+pos:2+pos+len(data)]=data
         (root/f'v3-part-{n}.bad').write_bytes(packet(bytes(buf),3))
-    (root/'v4.bad').write_bytes(packet(b'\0\0'+sound3(),4))
     # Version 2 bodies labeled version 3, and the reverse, are rejected.
     (root/'v3-short.bad').write_bytes(packet(b'\0\0'+sound2(),3))
     (root/'v2-long.bad').write_bytes(packet(b'\0\0'+sound3(),2))
+    for good in root.glob('v3-*.good'):
+        good.with_suffix('.upgraded').write_bytes(upgrade(good.read_bytes()))
+
+
+def sound4(envelope=.5,tape=0,boost=0,mode=0,position=.2):
+    return struct.pack('<BBB9dB3d3dI',mode,0,0,position,.4,.5,.2,.5,.45,.35,0,0,0,.5,.5,.5,tape,boost,envelope,0)
+
+
+def version4(root):
+    for name,a,b in [('v4-live',sound4(),None),('v4-hit',sound4(0,.3),None),
+                     ('v4-point',sound4(1,0,.5,1),sound4(.25,1,0,0,.7))]:
+        payload=bytes((0,int(b is not None)))+a+(b or b'')
+        (root/(name+'.good')).write_bytes(packet(payload,4))
+    for n,data in enumerate([struct.pack('<d',float('nan')),struct.pack('<d',1.01),struct.pack('<d',-1e-9)]):
+        buf=bytearray(b'\0\0'+sound4())
+        buf[2+116:2+124]=data
+        (root/f'v4-part-{n}.bad').write_bytes(packet(bytes(buf),4))
+    (root/'v5.bad').write_bytes(packet(b'\0\0'+sound4(),5))
+    (root/'v4-short.bad').write_bytes(packet(b'\0\0'+sound3(),4))
+    (root/'v3-long.bad').write_bytes(packet(b'\0\0'+sound4(),3))
 
 def sound(held=None,position=.2):
     cap=b''
@@ -156,3 +178,4 @@ if __name__=='__main__':
         good.with_suffix('.upgraded').write_bytes(upgrade(good.read_bytes()))
     version2(root)
     version3(root)
+    version4(root)

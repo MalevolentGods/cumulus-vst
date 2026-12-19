@@ -36,7 +36,7 @@ static void render(PlugProvider& provider,const std::filesystem::path& root,int 
     for(auto dir:{kInput,kOutput}) CHECK(component->activateBus(kAudio,dir,0,true)==kResultOk);
     HostProcessData data;
     CHECK(data.prepare(*component,block,kSample32));
-    ParameterChanges events(19);
+    ParameterChanges events(20);
     data.inputParameterChanges=&events;
     CHECK(component->setActive(true)==kResultOk);
     CHECK(audio->setProcessing(true)==kResultOk);

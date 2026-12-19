@@ -71,6 +71,8 @@ void Runtime::Impl::play(const RenderControls& s,const Presses& presses,bool fro
     p.granular.position_scatter=scatter(0);
     p.granular.size_scatter=scatter(1);
     p.granular.pitch_scatter=scatter(2);
+    // Envelope (parameter 119): left percussive, right reverse.
+    p.granular.envelope_skew=float(std::clamp((s.envelope-.5)*2,-1.,1.));
     // With Sync, grid steps replace automatic onsets. Right of center each
     // step fires by chance; Trigger presses still add grains.
     Presses merged;

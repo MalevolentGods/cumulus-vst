@@ -61,7 +61,7 @@ int main() {
     for (size_t at = 0; at < text.size();) {
         auto end = text.find('\n', at) + 1;
         auto line = text.substr(at, end - at);
-        if (line.rfind("tape", 0) && line.rfind("boost", 0)) plain += line;
+        if (line.rfind("tape", 0) && line.rfind("boost", 0) && line.rfind("envelope", 0)) plain += line;
         at = end;
     }
     auto untouched = decodePreset(plain);
@@ -69,6 +69,11 @@ int main() {
     require(untouched && untouched->tape == 0 && untouched->boost == 0);
     require(!decodePreset(text + "tape -0.1\n"));
     require(!decodePreset(text + "boost nan\n"));
+    // Envelope likewise; older files load centered.
+    PresetValues shaped{0, sound.values, false, {.5, .5, .5}, 0, 0, .1};
+    auto envelope = decodePreset(encodePreset(shaped));
+    require(envelope && envelope->envelope == .1 && untouched->envelope == .5);
+    require(!decodePreset(text + "envelope 1.2\n"));
 
     // An empty or missing folder lists nothing; saving creates it.
     require(scanUserPresets(folder).empty());

@@ -24,13 +24,13 @@ void moduleContract(PlugProvider& provider) {
     REQUIRE(FUID::fromTUID(cid) == FUID(0xAB44F18F,0x7A6F408E,0x8A289DB9,0x8B74C260));
     REQUIRE(FUnknownPtr<IConnectionPoint>(component));
     REQUIRE(FUnknownPtr<IConnectionPoint>(controller));
-    REQUIRE(controller->getParameterCount() == 19);
-    constexpr double defaults[] = {.2,.4,.5,.2,.5,.45,.35,0,0,0,0,0,0,0,.5,.5,.5,0,0};
+    REQUIRE(controller->getParameterCount() == 20);
+    constexpr double defaults[] = {.2,.4,.5,.2,.5,.45,.35,0,0,0,0,0,0,0,.5,.5,.5,0,0,.5};
     std::set<ParamID> seen;
-    for (int i=0; i<19; ++i) {
+    for (int i=0; i<20; ++i) {
         ParameterInfo info{};
         REQUIRE(controller->getParameterInfo(i, info)==kResultOk);
-        REQUIRE(info.id>=100 && info.id<=118 && seen.insert(info.id).second);
+        REQUIRE(info.id>=100 && info.id<=119 && seen.insert(info.id).second);
         REQUIRE(std::abs(info.defaultNormalizedValue-defaults[info.id-100])<1e-7);
         REQUIRE(info.stepCount==(info.id<109 || info.id>113 ? 0 : info.id==111 ? 3 : 1));
         REQUIRE(info.flags & ParameterInfo::kCanAutomate);

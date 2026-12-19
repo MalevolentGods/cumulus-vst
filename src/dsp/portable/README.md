@@ -16,5 +16,7 @@ Cumulus additions after Mutable Instruments Beads (`BEADS_UPDATE.md`) extend
 `Parameters::Granular` with `clocked` and three scatter amounts. `clocked`
 turns off automatic onsets so a tempo grid can supply every start as presses.
 Each nonzero scatter amount draws one extra value per grain, after the pan
-draw. With all four at zero (the default) the player draws, schedules and
-renders exactly as before.
+draw. `envelope_skew` (Beads' percussive and reverse grain shapes) moves the
+peak of each grain's envelope triangle via an optional `Grain::Start`
+argument. With all of these at zero (the default) the player draws,
+schedules and renders exactly as before.

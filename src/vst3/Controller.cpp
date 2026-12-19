@@ -35,6 +35,10 @@ tresult Controller::initialize(FUnknown* host) {
         param->setPrecision(1);
         parameters.addParameter(param);
     }
+    // Grain Envelope: left percussive, right reverse, center the Texture shape.
+    auto envelope=new RangeParameter(STR16("Envelope"),119,STR16("%"),-100,100,0);
+    envelope->setPrecision(1);
+    parameters.addParameter(envelope);
     return kResultOk;
 }
 }
@@ -49,6 +53,7 @@ void Controller::synchronize(const Display& d) {
     for(int i=0;i<3;++i) setParamNormalized(114+i,d.scatter[i]);
     setParamNormalized(117,d.tape);
     setParamNormalized(118,d.boost);
+    setParamNormalized(119,d.envelope);
     setDirty(true);
     if(componentHandler) componentHandler->restartComponent(kParamValuesChanged);
 }

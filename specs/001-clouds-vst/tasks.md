@@ -165,7 +165,11 @@ before release (T071).
 
 Later the same day: Tape (117) and Feedback boost (118), component state
 version 3. Version 1 still replays bit-exactly; Mac fast and host and Zeus
-fast profiles pass. The release corpus (T071) should be cut at version 3.
+fast profiles pass.
+
+Then the grain Envelope (119), component state version 4, completing the
+five Beads items. Mac fast and host and Zeus fast profiles pass. Cut the
+release corpus (T071) at version 4.
 
 ### Qualification checkpoint, December 17
 

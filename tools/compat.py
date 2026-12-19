@@ -18,7 +18,7 @@ import zlib
 
 ROOT=Path(__file__).resolve().parents[1]
 BASE=ROOT/"tests/compat"
-VERSION=3
+VERSION=4
 HOST=ROOT/"build"/("module_host.exe" if os.name=="nt" else "module_host")
 MODULE=ROOT/"build/scan/Cumulus.vst3"
 NAMES="Position Size Pitch Density Texture Dry/Wet Stereo_Spread Feedback Reverb Freeze Trigger Mode Bypass".split()
@@ -37,20 +37,23 @@ IDENTITY_V2=dict(IDENTITY_V1,parameters=IDENTITY_V1["parameters"]+
               [dict(id=113,name="Sync",default=0,steps=1)]+
               [dict(id=114+i,name=name+" Scatter",default=.5,steps=0)
                for i,name in enumerate(("Position","Size","Pitch"))])
-IDENTITY=dict(IDENTITY_V2,parameters=IDENTITY_V2["parameters"]+
+IDENTITY_V3=dict(IDENTITY_V2,parameters=IDENTITY_V2["parameters"]+
               [dict(id=117,name="Tape",default=0,steps=0),
                dict(id=118,name="Feedback Boost",default=0,steps=0)])
+# Version 4 adds the grain Envelope.
+IDENTITY=dict(IDENTITY_V3,parameters=IDENTITY_V3["parameters"]+
+              [dict(id=119,name="Envelope",default=.5,steps=0)])
 # Bytes before each sound's capture length, by version.
-HEADER={1:75,2:100,3:116}
+HEADER={1:75,2:100,3:116,4:124}
 
 
 def identity(version):
-    return {1:IDENTITY_V1,2:IDENTITY_V2}.get(version,IDENTITY)
+    return {1:IDENTITY_V1,2:IDENTITY_V2,3:IDENTITY_V3}.get(version,IDENTITY)
 
 
 def upgrade(state,version):
     """Current-version stream for a valid older one: Sync off, scatter
-    centered, Tape and Feedback boost at zero."""
+    centered, Tape and Feedback boost at zero, Envelope centered."""
     if version==VERSION:
         return state
     assert version in HEADER and state[:8]==b"CMLS"+bytes((version,0,0,0))
@@ -62,7 +65,9 @@ def upgrade(state,version):
         out+=rest[:head]
         if version<2:
             out+=b"\0"+struct.pack("<3d",.5,.5,.5)
-        out+=struct.pack("<2d",0,0)+rest[head:head+4+size]
+        if version<3:
+            out+=struct.pack("<2d",0,0)
+        out+=struct.pack("<d",.5)+rest[head:head+4+size]
         rest=rest[head+4+size:]
     if rest:
         raise ValueError(f"Trailing bytes in a version {version} stream")

@@ -80,7 +80,7 @@ void motionModule(const VST3::Hosting::PluginFactory& factory,const VST3::Hostin
         VERIFY(component->getState(saved)==kResultOk);
         int64 size=0;
         saved->seek(0,IBStream::kIBSeekEnd,&size);
-        VERIFY(size==16+2+3+72+4+1+24+16);
+        VERIFY(size==16+2+3+72+4+1+24+16+8);
         Clocked other(factory,info,48000);
         FUnknownPtr<IComponent> second(other.provider->getComponentPtr());
         saved->seek(0,IBStream::kIBSeekSet,nullptr);

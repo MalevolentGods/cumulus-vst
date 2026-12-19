@@ -18,7 +18,7 @@ else:
 def verify_parameters(state):
     values = state.findall("./OpenStudioHostParameters/Parameter")
     if (state.tag != "VST3PluginState"
-            or sorted(int(p.attrib["id"]) for p in values) != list(range(100, 119))
+            or sorted(int(p.attrib["id"]) for p in values) != list(range(100, 120))
             or any(not 0 <= float(p.attrib["value"]) <= 1 for p in values)):
         raise ValueError("Missing, duplicate or invalid VST3 parameter")
 
@@ -86,7 +86,7 @@ def check(folder):
             xml = ElementTree.fromstring(raw[8:].rstrip(b"\0"))
             verify_parameters(xml)
             component = juce_bytes(xml.findtext("IComponent"))
-            if (len(component) < 138 or component[:4] != b"CMLS"
+            if (len(component) < 146 or component[:4] != b"CMLS"
                     or int.from_bytes(component[8:12], "little") != len(component) - 16
                     or zlib.crc32(component[16:]) != int.from_bytes(component[12:16], "little")):
                 raise ValueError(f"Invalid component at save {i}")
@@ -94,7 +94,7 @@ def check(folder):
             if component[20] != (freeze >= 0.5):
                 raise ValueError(f"Freeze disagrees with host at save {i}")
             if component[20]:
-                captures.append(component[138:])
+                captures.append(component[146:])
         if len(captures) == 2 and captures[0] != captures[1]:
             held_pairs += 1
         else:

@@ -3,8 +3,8 @@
 
 namespace cumulus {
 // Factory presets set the mode, the nine dials (normalized, same order as
-// the parameters 100–108), Sync, scatter, Tape and Feedback boost. They never
-// change quality,
+// the parameters 100–108), Sync, scatter, Tape, Feedback boost and Envelope.
+// They never change quality,
 // Freeze or held audio.
 struct Preset {
     const char* name;
@@ -15,6 +15,8 @@ struct Preset {
     std::array<double,3> scatter{.5,.5,.5};
     // Tape and Feedback boost (parameters 117 and 118).
     double tape=0,boost=0;
+    // Grain Envelope (parameter 119): .5 keeps the Texture shape.
+    double envelope=.5;
 };
 
 // Pitch is −48…+48 st, so .5 is unison and each semitone is 1/96.
@@ -39,6 +41,9 @@ inline constexpr Preset presets[]={
     // A worn cassette echo, and a loop that rings on by itself.
     {"Worn Cassette",     2,{.40,.55,semitones(0),  .30,.30,.45,.45,.60,.20},false,{.50,.50,.50},.75},
     {"Endless Bloom",     1,{.45,.70,semitones(0),  .50,.55,.70,.70,.85,.45},false,{.50,.50,.50},.25,.70},
+    // Plucked percussive grains, and grains that swell in reverse.
+    {"Plucked Grains",    0,{.30,.35,semitones(0),  .30,.60,.55,.80,.10,.25},false,{.65,.55,.50},0,0,.08},
+    {"Reverse Swells",    0,{.45,.80,semitones(-12),.70,.70,.65,.70,.30,.55},false,{.60,.60,.50},.20,0,.95},
 };
 inline constexpr int presetCount=int(std::size(presets));
 }

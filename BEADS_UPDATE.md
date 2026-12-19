@@ -111,7 +111,8 @@ center reverse. Granular only.
 
 Items 1 and 2 are built (December 19). Together they add four parameters and
 component state version 2. Items 3 and 4 followed the same day (parameters
-117 and 118, state version 3). Item 5 is next.
+117 and 118, state version 3), then item 5 (parameter 119, state version 4).
+All five are built.
 
 ## What changes for 1 and 2
 
@@ -185,3 +186,26 @@ Built as described above, with these specifics:
   cases; scheduler, state (version 3 fixtures and migrations), preset-file,
   module-contract and editor tests extended; OpenStudio host checks updated
   for 19 parameters and the 138-byte state.
+
+## Status of 5 (December 19)
+
+- **Envelope (119).** −100 % to +100 %, centered by default. The grain's
+  triangle peak moves from the middle (center, exactly Clouds' shape, so
+  Texture works as before) toward the very start (left: sharp attack, falling
+  tail) or the very end (right: the grain swells and cuts off, like reversed
+  sound). Texture still shapes the result: below half it flattens the top,
+  above half it blends toward the smooth window. Granular only; the readout
+  says "inactive" elsewhere.
+- **Implementation.** `clouds::Grain::Start` takes an optional skew, set from
+  `Parameters::Granular::envelope_skew`. At zero the peak, rise and fall
+  factors are exactly 1, so the envelope arithmetic is bit-identical to
+  upstream (checked sample by sample, and by the version 1 replays).
+- **Editor.** Envelope is the sixth dial in the Grain panel, after Texture.
+- **Presets.** Plucked Grains (percussive) and Reverse Swells (reverse, an
+  octave down with a little Tape), 17 in total.
+- **State.** Version 4 adds one f64 per sound; the default session is 146
+  bytes. Versions 1 to 3 load with Envelope centered.
+- **Tests.** Envelope cases in `character` and `module_character`; scheduler,
+  state (version 4 fixtures and migrations from 1, 2 and 3), preset-file,
+  module-contract and editor tests extended; OpenStudio host checks updated
+  for 20 parameters and the 146-byte state.

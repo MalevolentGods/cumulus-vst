@@ -23,6 +23,9 @@ struct RenderControls {
     // State v3: Tape character and Feedback boost (parameters 117 and 118).
     // Zero is off.
     double tape{}, boost{};
+    // State v4: grain Envelope (parameter 119). Centered keeps the Texture
+    // shape; left percussive, right reverse.
+    double envelope{.5};
 };
 struct Sound : RenderControls {
     std::optional<Capture> held;

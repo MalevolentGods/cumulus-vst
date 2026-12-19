@@ -16,6 +16,8 @@ struct PresetValues {
     std::array<double,3> scatter{.5,.5,.5};
     // Parameters 117 and 118, zero in older files.
     double tape{},boost{};
+    // Parameter 119, centered in older files.
+    double envelope{.5};
 };
 struct UserPreset {
     std::string name;

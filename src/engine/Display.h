@@ -9,7 +9,7 @@ struct Display {
     std::array<double,3> scatter=Sound{}.scatter;
     std::array<float,512> bins{};
     std::array<float,64> voices{};
-    double tape{},boost{};
+    double tape{},boost{},envelope{.5};
     float input{},output{},start{},width{},duration{};
     unsigned cleared{},mask{},tap{},sweep{},count{},head{},valid{},capacity=32696;
     uint8_t mode{},quality{};

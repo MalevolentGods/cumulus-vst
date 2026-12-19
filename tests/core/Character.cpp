@@ -1,7 +1,10 @@
-// Tape character and safer feedback (BEADS_UPDATE.md, items 3 and 4).
+// Tape character, safer feedback and grain envelopes (BEADS_UPDATE.md,
+// items 3 to 5).
 #include "dsp/Character.h"
+#include "clouds/dsp/grain.h"
 #include "engine/Runtime.h"
 #include "engine/Session.h"
+#include <algorithm>
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
@@ -180,7 +183,37 @@ void tapeInLoop() {
 }
 }
 
+// Grain envelope skew: the peak moves from the middle toward the start
+// (percussive) or the end (reverse); zero is the upstream triangle.
+std::vector<float> envelope(float skew,float shape=.4f) {
+    clouds::Grain g;
+    g.Init();
+    g.Start(0,4096,0,1000,65536,shape,1,1,clouds::GRAIN_QUALITY_MEDIUM,skew);
+    std::vector<float> out(1000,-2.f);
+    g.RenderEnvelope<false,clouds::GRAIN_QUALITY_LOW>(out.data(),out.size());
+    return out;
+}
+size_t crest(const std::vector<float>& v) {
+    return size_t(std::max_element(v.begin(),v.end())-v.begin());
+}
+void grainEnvelope() {
+    auto flat=envelope(0);
+    float phase=0,step=2.f/1000.f;
+    for(size_t i=0;i<flat.size() && phase<2.f;++i,phase+=step)
+        CHECK(flat[i]==(phase>=1.f?2.f-phase:phase));
+    auto hit=envelope(-1),rev=envelope(1);
+    std::printf("envelope crest %zu %zu %zu\n",crest(hit),crest(flat),crest(rev));
+    CHECK(crest(hit)<15 && crest(rev)>985 && crest(flat)>=495 && crest(flat)<=505);
+    // Percussive falls for most of the grain, reverse rises for most of it.
+    CHECK(hit[100]>hit[500] && hit[500]>hit[900] && rev[100]<rev[500] && rev[500]<rev[900]);
+    // Halfway settings move the peak halfway.
+    auto half=crest(envelope(.5f));
+    CHECK(half>720 && half<770);
+    for(float v:hit) CHECK(v>=0 && v<=1.0001f);
+}
+
 int main() {
+    grainEnvelope();
     saturation();
     tapeOff();
     tapeWow();

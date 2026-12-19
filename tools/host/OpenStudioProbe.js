@@ -57,7 +57,7 @@ async function probe({folder, phase, audio, id, other, seconds, presets, diagnos
         }
         result.fx = await host.getTrackFX(id);
         result.params = await host.getPluginParameters(...fx);
-        if (result.fx.length !== 1 || result.params.length !== 19) throw Error("Missing effect");
+        if (result.fx.length !== 1 || result.params.length !== 20) throw Error("Missing effect");
         await report();
         restore = true;
         await requireOK(host.applyAudioDeviceSetup({...result.before, sampleRate:44100, bufferSize:256}));

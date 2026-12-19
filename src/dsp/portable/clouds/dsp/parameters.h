@@ -59,6 +59,8 @@ struct Parameters {
     float position_scatter;
     float size_scatter;
     float pitch_scatter;
+    // Envelope skew, -1 percussive to +1 reverse; 0 is the upstream shape.
+    float envelope_skew;
   } granular;
 
   struct Spectral {

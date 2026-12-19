@@ -4,7 +4,7 @@
 
 Adapted portable DSP from eurorack `f4cfa7697095a28d292bff758beb51deb49b5a86` and stmlib `e3bd7c9cc00e4364166f9905c0509b6ffd0535ec`.
 
-Tempo sync, per-grain scatter, Tape and the feedback limiter follow the design of Beads from the same eurorack
+Tempo sync, per-grain scatter, Tape, the feedback limiter and the grain envelope shapes follow the design of Beads from the same eurorack
 repository (Copyright 2021 Emilie Gillet, same MIT license). See `BEADS_UPDATE.md`.
 
 Copyright 2012 Emilie Gillet.

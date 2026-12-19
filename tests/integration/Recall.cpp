@@ -76,10 +76,10 @@ void stateModule(const VST3::Hosting::PluginFactory& factory,const VST3::Hosting
         rig.run(0);
         VERIFY(component->getState(&after)==kResultOk);
         if(good) {
-            // Version 1 and 2 projects save back as version 3 with the
-            // controls they lack at their defaults (see the state fixtures).
+            // Older projects save back as version 4 with the controls they
+            // lack at their defaults (see the state fixtures).
             auto expected=payload;
-            if(payload[4]<3) {
+            if(payload[4]<4) {
                 auto upgraded=file.path();
                 upgraded.replace_extension(".upgraded");
                 std::ifstream up(upgraded,std::ios::binary);
@@ -101,5 +101,5 @@ void stateModule(const VST3::Hosting::PluginFactory& factory,const VST3::Hosting
             ++invalid;
         }
     }
-    VERIFY(valid==49 && invalid>=110);
+    VERIFY(valid==52 && invalid>=110);
 }

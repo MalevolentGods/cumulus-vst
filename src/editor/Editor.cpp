@@ -33,10 +33,10 @@ const char* stepName(double step) {
 }
 class Editor final : public VSTGUIEditor, public IControlListener {
     Controller& owner;
-    // Parameters 100–118 by ID offset; 111 (mode) has no control.
-    CControl* controls[19]{};
-    // The nine dials, then Tape (117) and Feedback boost (118).
-    CTextLabel* readings[11]{};
+    // Parameters 100–119 by ID offset; 111 (mode) has no control.
+    CControl* controls[20]{};
+    // The nine dials, then Tape (117), Feedback boost (118) and Envelope (119).
+    CTextLabel* readings[12]{};
     CTextLabel* motion[4]{};
     CTextLabel* hint{};
     Trigger* trigger{};
@@ -63,7 +63,7 @@ class Editor final : public VSTGUIEditor, public IControlListener {
     std::optional<PresetValues> presetFor(int id) const {
         if(id>=240 && id<240+presetCount) {
             const auto& p=presets[id-240];
-            return PresetValues{p.mode,p.values,p.sync,p.scatter,p.tape,p.boost};
+            return PresetValues{p.mode,p.values,p.sync,p.scatter,p.tape,p.boost,p.envelope};
         }
         if(id>=firstUser && id<firstUser+int(userPresets.size())) return userPresets[id-firstUser].sound;
         return std::nullopt;
@@ -78,6 +78,7 @@ class Editor final : public VSTGUIEditor, public IControlListener {
         for(int i=0;i<3;++i) p.scatter[i]=owner.getParamNormalized(114+i);
         p.tape=owner.getParamNormalized(117);
         p.boost=owner.getParamNormalized(118);
+        p.envelope=owner.getParamNormalized(119);
         return p;
     }
     static bool matches(const PresetValues& a,const PresetValues& b) {
@@ -85,6 +86,7 @@ class Editor final : public VSTGUIEditor, public IControlListener {
         for(int k=0;k<9;++k) if(std::abs(a.values[k]-b.values[k])>=5e-4) return false;
         for(int k=0;k<3;++k) if(std::abs(a.scatter[k]-b.scatter[k])>=5e-4) return false;
         if(std::abs(a.tape-b.tape)>=5e-4 || std::abs(a.boost-b.boost)>=5e-4) return false;
+        if(std::abs(a.envelope-b.envelope)>=5e-4) return false;
         return a.sync==b.sync;
     }
     void hidePopovers(CViewContainer* keep=nullptr) {
@@ -208,6 +210,7 @@ class Editor final : public VSTGUIEditor, public IControlListener {
             for(int i=0;i<3;++i) set(114+i,p.scatter[i]);
             set(117,p.tape);
             set(118,p.boost);
+            set(119,p.envelope);
             owner.finishGroupEdit();
             notice=nullptr;
             return;
@@ -283,7 +286,7 @@ class Editor final : public VSTGUIEditor, public IControlListener {
             d.cleared==1?"Spectral mode change cleared history and released Freeze.":
             d.cleared==2?"Quality change cleared history and released Freeze.":
             d.point?(d.marked?"Frozen point saved":"Live point saved"):"Mark a sound to enable Recall");
-        for(int i=0;i<19;++i) {
+        for(int i=0;i<20;++i) {
             auto control=controls[i];
             if(!control || control->isEditing()) continue;
             auto v=float(owner.getParamNormalized(100+i));
@@ -312,6 +315,11 @@ class Editor final : public VSTGUIEditor, public IControlListener {
             if(boost<5e-4) std::snprintf(value,sizeof value,"Off");
             else std::snprintf(value,sizeof value,"×%.2f",1+2*boost);
             readings[10]->setText(value);
+            double shape=controls[19]->getValueNormalized(),amount=std::abs(shape-.5)*200;
+            if(amount<.05) std::snprintf(value,sizeof value,"Texture shape");
+            else std::snprintf(value,sizeof value,"%s %.0f %%%s",shape<.5?"Percussive":"Reverse",amount,
+                               d.mode?"   inactive":"");
+            readings[11]->setText(value);
         }
         // Motion row: what Sync does in this mode, and drift or scatter.
         bool synced=controls[13]->getValueNormalized()>=.5;
@@ -353,6 +361,8 @@ class Editor final : public VSTGUIEditor, public IControlListener {
             for(int i=0;i<9;++i) if(view==controls[i]) advice=listeningHint(i,d.mode,frozen,d.tap);
             if(view==controls[13]) advice=d.mode==2?"Sync   /   Position and Size pick note values at the host tempo.":
                 "Sync   /   Density picks a beat division on the left, a 1/16 grid with chance on the right.";
+            if(view==controls[19]) advice=d.mode?"Envelope   /   Shapes Granular grains; inactive in this mode.":
+                "Envelope   /   Left: sharp attack and falling tail. Right: grains swell and cut off, like reversed sound.";
             if(view==controls[17]) advice="Tape   /   Wow, flutter and a darker, saturated tone. Safe to automate.";
             if(view==controls[18]) advice="Feedback boost   /   Pushes Feedback up to three times; a limiter keeps it in check.";
             for(int i=0;i<3;++i) if(view==controls[14+i])
@@ -418,19 +428,20 @@ public:
         CColor lavender=theme::lavender;
         // Grain: five dials. Atmosphere: Dry/Wet, Spread, Feedback, Feedback
         // boost, Reverb and Tape (BEADS_UPDATE.md items 3 and 4).
+        // Grain also holds Envelope (119) after Texture.
         constexpr int atmosphere[]={5,6,7,18,8,17};
-        for(int i=0;i<11;++i) {
-            bool grain=i<5;
-            int slot=grain?i:int(std::find(std::begin(atmosphere),std::end(atmosphere),i<9?i:i==9?17:18)-atmosphere);
-            int id=i<9?i:i==9?17:18;
-            CCoord width=grain?164.8:84,cx=grain?38+width*(i+.5):30+width*(slot+.5);
+        for(int i=0;i<12;++i) {
+            bool grain=i<5 || i==11;
+            int id=i<9?i:i==9?17:i==10?18:19;
+            int slot=i==11?5:grain?i:int(std::find(std::begin(atmosphere),std::end(atmosphere),id)-atmosphere);
+            CCoord width=grain?137.3:84,cx=grain?38+width*(slot+.5):30+width*(slot+.5);
             CCoord top=grain?356:564,size=grain?84:64;
-            const char* name=i<9?names[i]:i==9?"Tape":"Boost";
+            const char* name=i<9?names[i]:i==9?"Tape":i==10?"Boost":"Envelope";
             if(i==6) name="Spread";
             label({cx-width/2,top,cx+width/2,top+18},name,white,kCenterText)->setFont(theme::font(13));
             CCoord gap=grain?20:24;
-            auto dial=new theme::Dial({cx-size/2,top+gap,cx+size/2,top+gap+size},this,100+id,grain?mint:lavender,i==2);
-            dial->setDefaultValue(i<9?defaults.values[i]:0);
+            auto dial=new theme::Dial({cx-size/2,top+gap,cx+size/2,top+gap+size},this,100+id,grain?mint:lavender,i==2 || i==11);
+            dial->setDefaultValue(i<9?defaults.values[i]:i==11?.5:0);
             frame->addView(dial);
             controls[id]=dial;
             readings[i]=label({cx-width/2,top+gap+2+size,cx+width/2,top+gap+20+size},"",theme::soft,kCenterText);

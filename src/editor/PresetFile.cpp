@@ -65,7 +65,7 @@ std::string encodePreset(const PresetValues& p) {
     out+="\nmode ";
     out+=modes[std::clamp(p.mode,0,3)];
     out+="\n";
-    char line[96];
+    char line[128];
     for(int i=0;i<9;++i) {
         std::snprintf(line,sizeof line,"%s %.17g\n",keys[i],p.values[i]);
         out+=line;
@@ -75,7 +75,7 @@ std::string encodePreset(const PresetValues& p) {
         std::snprintf(line,sizeof line,"%s %.17g\n",scatterKeys[i],p.scatter[i]);
         out+=line;
     }
-    std::snprintf(line,sizeof line,"tape %.17g\nboost %.17g\n",p.tape,p.boost);
+    std::snprintf(line,sizeof line,"tape %.17g\nboost %.17g\nenvelope %.17g\n",p.tape,p.boost,p.envelope);
     out+=line;
     return out;
 }
@@ -114,7 +114,8 @@ std::optional<PresetValues> decodePreset(std::string_view text) {
             continue;
         }
         for(int i=0;i<3;++i) if(key==scatterKeys[i] && !unit(p.scatter[i])) return {};
-        if((key=="tape" && !unit(p.tape)) || (key=="boost" && !unit(p.boost))) return {};
+        if((key=="tape" && !unit(p.tape)) || (key=="boost" && !unit(p.boost)) ||
+           (key=="envelope" && !unit(p.envelope))) return {};
         for(int i=0;i<9;++i) {
             if(key!=keys[i]) continue;
             if(!unit(p.values[i])) return {};

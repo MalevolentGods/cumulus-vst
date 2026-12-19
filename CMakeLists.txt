@@ -248,7 +248,7 @@ if(MSVC)
     # The SDK loader still passes u8string() to std::string functions.
     set_source_files_properties("${sdk_src}/vst/hosting/module_win32.cpp"
         PROPERTIES COMPILE_OPTIONS "/Zc:char8_t-")
-    foreach(t engine clouds_reference schedule_probe)
+    foreach(t engine clouds_reference schedule_probe character_test)
         target_compile_options(${t} PRIVATE "/FI${PROJECT_SOURCE_DIR}/cmake/MsvcDsp.h")
         target_compile_definitions(${t} PUBLIC _USE_MATH_DEFINES NOMINMAX)
     endforeach()

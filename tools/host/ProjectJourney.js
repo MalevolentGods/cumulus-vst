@@ -52,9 +52,10 @@ async function runProject({host, folder, id, other, phase, wait, requireOK, resu
         await click(642,42);
         await action("diagonal",0,0,330);
         // Pitch, Density, Texture, Dry/Wet, Spread, Feedback and Reverb dials
-        // (Atmosphere also holds Boost and Tape, left untouched here).
+        // (Grain also holds Envelope and Atmosphere Boost and Tape, left
+        // untouched here).
         // Dry/Wet starts fully wet, so it is lowered; the others are raised.
-        for(const [x,y,how] of [[450,418,"drag"],[615,418,"drag"],[780,418,"drag"],[72,620,"lower"],
+        for(const [x,y,how] of [[381,418,"drag"],[519,418,"drag"],[656,418,"drag"],[72,620,"lower"],
                                 [156,620,"drag"],[240,620,"drag"],[408,620,"drag"]])
             await action(how,x,y);
         await action("press",745,42);

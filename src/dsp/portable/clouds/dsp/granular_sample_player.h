@@ -271,7 +271,8 @@ class GranularSamplePlayer {
         window_shape,
         gain_l,
         gain_r,
-        quality);
+        quality,
+        parameters.granular.envelope_skew);
     ONE_POLE(grain_size_hint_, grain_size, 0.1f);
   }
 
