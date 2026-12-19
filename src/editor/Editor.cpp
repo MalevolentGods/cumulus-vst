@@ -397,8 +397,8 @@ public:
 
         // Panels first so every control draws above them.
         frame->addView(new theme::Panel({22,126,878,292},"","",mint));
-        frame->addView(new theme::Panel({22,304,878,496},"GRAIN","Catch a passing shape",mint));
-        frame->addView(new theme::Panel({22,508,540,712},"ATMOSPHERE","Let it drift",theme::lavender));
+        frame->addView(new theme::Panel({22,304,878,496},"GRAIN","",mint));
+        frame->addView(new theme::Panel({22,508,540,712},"ATMOSPHERE","",theme::lavender));
         frame->addView(new theme::Panel({552,508,878,712},"MEMORY","Return to a cloud you liked",gold));
         frame->addView(new theme::Cloud({682,521,896,735},gold,false));
         frame->addView(new theme::Panel({22,724,878,892},"MOTION","Lock to the beat, let grains wander",mint));
