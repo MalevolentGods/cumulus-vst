@@ -15,6 +15,12 @@
 
 - add support for windows builds
 
+## v0.4.1 (2026-12-19)
+
+### Fix
+
+- update readme
+
 ## v0.4.0 (2026-12-19)
 
 ### Feat
