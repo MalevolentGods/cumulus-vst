@@ -51,11 +51,40 @@ void userPreset(NSView* view,int index) {
     clickEditor(view,487,76+33*cumulus::presetCount);
     clickEditor(view,690,76+33*(cumulus::presetCount+index));
 }
+NSBitmapImageRep* capture(NSView* view) {
+    auto rep=[view bitmapImageRepForCachingDisplayInRect:view.bounds];
+    [view cacheDisplayInRect:view.bounds toBitmapImageRep:rep];
+    return rep;
+}
+void checkClouds(NSView* view,bool confirming) {
+    auto rep=capture(view);
+    // Sample in editor coordinates at either backing scale. Allow for antialiasing
+    // and display colour conversion instead of comparing whole screenshots.
+    auto accents=[&](int left,int top,int right,int bottom) {
+        struct {int mint=0,lavender=0,gold=0,white=0;} count;
+        for(int y=top;y<bottom;++y) for(int x=left;x<right;++x) {
+            auto pixel=[rep colorAtX:x*rep.pixelsWide/900 y:y*rep.pixelsHigh/968];
+            auto color=[pixel colorUsingColorSpace:NSColorSpace.sRGBColorSpace];
+            auto r=color.redComponent,g=color.greenComponent,b=color.blueComponent;
+            if(g>.6 && g>r+.2) ++count.mint;
+            if(b>.7 && b>g+.2) ++count.lavender;
+            if(r>.7 && r>b+.25) ++count.gold;
+            if(r>.75 && g>.75 && b>.75) ++count.white;
+        }
+        return count;
+    };
+    auto logo=accents(22,16,74,68);
+    VERIFY(logo.mint>30 && logo.lavender>20);
+    auto memory=accents(728,558,862,646);
+    VERIFY(memory.gold>100 && memory.mint>40 && memory.lavender>40);
+    auto cancel=accents(728,646,862,678);
+    VERIFY(cancel.gold+cancel.mint+cancel.lavender==0);
+    VERIFY((cancel.white>10)==confirming);
+}
 void snapshot(NSView* view,const char* name) {
     auto folder=std::getenv("CUMULUS_EDITOR_SNAPSHOT");
     if(!folder) return;
-    auto rep=[view bitmapImageRepForCachingDisplayInRect:view.bounds];
-    [view cacheDisplayInRect:view.bounds toBitmapImageRep:rep];
+    auto rep=capture(view);
     NSString* path=[NSString stringWithFormat:@"%s/%s.png",folder,name];
     [[rep representationUsingType:NSBitmapImageFileTypePNG properties:@{}] writeToFile:path atomically:YES];
 }
@@ -100,7 +129,19 @@ void editorMac(const VST3::Hosting::PluginFactory& factory,const VST3::Hosting::
         clickEditor(view,643,582);
         r.run(0); idle();
         VERIFY(r.status("point") && handler.dirty==1);
+        // Freeze new audio so recalling the saved mark requires confirmation.
+        r.point(109,0); r.render(12000,.22);
+        r.point(109,1); r.run(128); idle();
+        snapshot(view,"editor-marked");
+        checkClouds(view,false);
         auto gen=r.status("generation");
+        clickEditor(view,643,622);
+        idle();
+        snapshot(view,"editor-confirm-recall");
+        checkClouds(view,true);
+        clickEditor(view,795,662);
+        r.run(0); idle();
+        VERIFY(r.status("generation")==gen && r.status("frozen") && handler.events.empty());
         clickEditor(view,643,662);
         clickEditor(view,795,662);
         r.run(0); idle();

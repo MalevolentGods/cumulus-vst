@@ -38,12 +38,11 @@ public:
     CLASS_METHODS(Dial,CKnobBase)
 };
 
-// Overlapping circle outlines forming a cumulus, used for the logo and the Memory panel.
+// The small logo and the more detailed Memory cloud share one curl.
 class Cloud final : public VSTGUI::CView {
-    CColor stroke;
     bool logo;
 public:
-    Cloud(const VSTGUI::CRect&,CColor stroke,bool logo);
+    Cloud(const VSTGUI::CRect&,bool logo);
     void draw(VSTGUI::CDrawContext*) override;
 };
 

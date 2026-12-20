@@ -3,6 +3,7 @@
 #include "vstgui/lib/cgraphicspath.h"
 #include "vstgui/lib/cgradient.h"
 #include "vstgui/lib/cframe.h"
+#include <algorithm>
 #include <cmath>
 
 namespace cumulus::theme {
@@ -121,27 +122,65 @@ CMouseEventResult Dial::onMouseDown(CPoint& where,const CButtonState& buttons) {
     return CKnobBase::onMouseDown(where,buttons);
 }
 
-Cloud::Cloud(const CRect& r,CColor s,bool l):CView(r),stroke(s),logo(l) {setMouseEnabled(false);}
+Cloud::Cloud(const CRect& r,bool logo):CView(r),logo(logo) {setMouseEnabled(false);}
 void Cloud::draw(CDrawContext* ctx) {
-    auto box=getViewSize();
-    double s=box.getWidth()/52,x=box.left,y=box.top;
-    auto circle=[&](double cx,double cy,double r,CColor color) {
-        if(auto path=owned(ctx->createGraphicsPath())) {
-            path->addEllipse(CRect(x+(cx-r)*s,y+(cy-r)*s,x+(cx+r)*s,y+(cy+r)*s));
-            theme::stroke(ctx,path,color,logo?1.2:1);
-        }
-    };
+    // Fit the same 130 x 84 drawing into both views without stretching the curls.
+    const auto box=getViewSize();
+    const auto center=box.getCenter();
+    const double scale=std::min(box.getWidth()/130.,box.getHeight()/84.);
+    CDrawContext::Transform transform(*ctx,{scale,0,0,scale,center.x-65*scale,center.y-42*scale});
     ctx->setDrawMode(kAntiAliasing);
-    CColor faint=stroke;
-    faint.alpha=logo?255:110;
-    if(logo) circle(26,26,24.5,{58,71,102,255});
-    for(auto [cx,cy,r]:{std::tuple{18.,30.,8.},{26.,22.,10.},{35.,29.,8.}}) circle(cx,cy,r,faint);
-    faint.alpha=logo?255:70;
-    for(auto [cx,cy,r]:{std::tuple{26.,31.,7.},{20.,22.,6.},{33.,21.,6.}}) circle(cx,cy,r,faint);
-    if(logo) {
-        ctx->setFrameColor(mint);
-        ctx->setLineWidth(1.2);
-        ctx->drawLine(CPoint(x+10*s,y+36*s),CPoint(x+42*s,y+36*s));
+    const double width=logo?5:2.2;
+    // VSTGUI takes cubic Beziers. Preserve the sketch's quadratic control points.
+    auto quad=[](CGraphicsPath* path,double cx,double cy,double x,double y) {
+        const auto p=path->getCurrentPosition();
+        path->addBezierCurve((p.x+2*cx)/3,(p.y+2*cy)/3,(x+2*cx)/3,(y+2*cy)/3,x,y);
+    };
+    if(auto path=owned(ctx->createGraphicsPath())) {
+        path->beginSubpath(5,67);
+        quad(path,15,68,26,61);
+        path->addBezierCurve(-8,65,2,26,27,35);
+        path->addBezierCurve(30,-3,89,-6,91,28);
+        path->addBezierCurve(124,22,139,59,105,62);
+        quad(path,88,64,90,51);
+        quad(path,94,40,103,47);
+        stroke(ctx,path,logo?mint:gold,width);
+    }
+    if(auto path=owned(ctx->createGraphicsPath())) {
+        path->beginSubpath(21,73);
+        path->addBezierCurve(54,71,89,39,71,23);
+        path->addBezierCurve(54,8,36,33,50,40);
+        quad(path,59,45,61,35);
+        stroke(ctx,path,lavender,width);
+    }
+    if(auto path=owned(ctx->createGraphicsPath())) {
+        path->beginSubpath(38,79);
+        path->addBezierCurve(76,69,74,47,83,38);
+        quad(path,99,24,113,40);
+        stroke(ctx,path,mint,width);
+    }
+    if(!logo) {
+        if(auto path=owned(ctx->createGraphicsPath())) {
+            path->beginSubpath(59,81);
+            quad(path,72,75,80,61);
+            quad(path,84,79,115,70);
+            path->beginSubpath(79,81);
+            quad(path,91,76,102,78);
+            path->beginSubpath(13,48);
+            quad(path,24,38,31,50);
+            quad(path,38,59,48,51);
+            stroke(ctx,path,gold,1.7);
+        }
+        if(auto star=owned(ctx->createGraphicsPath())) {
+            star->beginSubpath(13,13);
+            quad(star,13.5,18.4,17.5,19);
+            quad(star,13.5,19.6,13,25);
+            quad(star,12.5,19.6,8.5,19);
+            quad(star,12.5,18.4,13,13);
+            star->closeSubpath();
+            ctx->setFillColor(mint);
+            ctx->drawGraphicsPath(star,CDrawContext::kPathFilled);
+        }
     }
     setDirty(false);
 }
