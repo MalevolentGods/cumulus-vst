@@ -11,7 +11,11 @@ LOCK = json.loads((ROOT / "cmake/inputs.json").read_text())
 
 
 def git(path, *args):
-    return subprocess.check_output(["git", "--no-optional-locks", "-C", path, *args],
+    # Pinned inputs are verified byte for byte, so never convert line endings
+    # (Windows runners set core.autocrlf=true globally). The -c settings also
+    # reach submodule clones.
+    return subprocess.check_output(["git", "--no-optional-locks", "-c", "core.autocrlf=false",
+                                    "-c", "core.eol=lf", "-C", path, *args],
                                    text=True).strip()
 
 
