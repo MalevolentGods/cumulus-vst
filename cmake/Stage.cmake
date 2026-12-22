@@ -26,8 +26,16 @@ function(cumulus_stage target)
             VERBATIM)
     endif()
     if(APPLE)
+        set(prepare "${PROJECT_SOURCE_DIR}/tools/prepare-macos-bundle.sh")
+        set_property(TARGET ${target} APPEND PROPERTY LINK_DEPENDS "${prepare}")
+        add_test(NAME macos_moduleinfo COMMAND /bin/bash
+            "${PROJECT_SOURCE_DIR}/tests/integration/macos-moduleinfo.sh"
+            "${PROJECT_BINARY_DIR}/scan/Cumulus.vst3" "${prepare}"
+            "$<TARGET_FILE:moduleinfotool>" "${PROJECT_VERSION}")
         # Seal the entire private bundle after all resources are present.
         add_custom_command(TARGET ${target} POST_BUILD
+            COMMAND /bin/bash "${prepare}"
+                "${PROJECT_BINARY_DIR}/scan/Cumulus.vst3" "$<TARGET_FILE:moduleinfotool>" "${PROJECT_VERSION}"
             COMMAND /usr/bin/codesign --force --sign - --timestamp=none
                 "${PROJECT_BINARY_DIR}/scan/Cumulus.vst3"
             COMMAND /usr/bin/codesign --verify --strict
