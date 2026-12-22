@@ -15,6 +15,12 @@
 
 - add support for windows builds
 
+## v0.5.1 (2026-12-22)
+
+### Fix
+
+- **build**: target macOS 14 and recover empty Cumulus module metadata
+
 ## v0.5.0 (2026-12-19)
 
 ### Feat
