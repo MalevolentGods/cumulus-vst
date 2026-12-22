@@ -93,13 +93,19 @@ jobs:
           if [[ "$RUNNER_OS" == "Windows" ]]; then
             cmake -S . -B build -G "Visual Studio 17 2022" -A x64 -T v143
           else
-            cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
+            cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DCMAKE_OSX_ARCHITECTURES=arm64 -DCMAKE_OSX_DEPLOYMENT_TARGET=14.0
           fi
       - name: Build
         run: cmake --build build --config Release --target Cumulus --parallel 4
       - name: Package (macOS)
         if: runner.os == 'macOS'
         run: |
+          binary=build/scan/Cumulus.vst3/Contents/MacOS/Cumulus
+          minimum=$(xcrun vtool -show-build "$binary" | awk '$1 == "minos" { print $2 }')
+          if [[ "$(lipo -archs "$binary")" != arm64 || "$minimum" != 14.0 ]]; then
+            echo "::error::Expected arm64 macOS 14.0, got $(lipo -archs "$binary") macOS $minimum"
+            exit 1
+          fi
           mkdir -p dist
           ditto -c -k --keepParent build/scan/Cumulus.vst3 "dist/Cumulus-${GITHUB_REF_NAME}-${{ matrix.platform }}.zip"
       - name: Package (Windows)

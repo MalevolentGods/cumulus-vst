@@ -20,7 +20,7 @@ Download the latest zip for your platform from the
 
 | Platform | Copy `Cumulus.vst3` to |
 |---|---|
-| macOS (Apple silicon) | `~/Library/Audio/Plug-Ins/VST3/` (just you) or `/Library/Audio/Plug-Ins/VST3/` (all users) |
+| macOS 14 or later (Apple silicon) | `~/Library/Audio/Plug-Ins/VST3/` (just you) or `/Library/Audio/Plug-Ins/VST3/` (all users) |
 | Windows 10/11 (x64) | `C:\Program Files\Common Files\VST3\` |
 
 Then rescan plug-ins in your DAW. On Windows the plug-in is a single
