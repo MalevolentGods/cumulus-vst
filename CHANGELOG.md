@@ -15,6 +15,12 @@
 
 - add support for windows builds
 
+## v0.5.0 (2026-12-19)
+
+### Feat
+
+- update artwork with cloud-centric designs
+
 ## v0.4.2 (2026-12-19)
 
 ### Refactor

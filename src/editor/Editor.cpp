@@ -389,7 +389,7 @@ public:
         frame->setFocusDrawingEnabled(false);
         owner.probe();
         frame->addView(new theme::Contours({0,0,W,130}));
-        frame->addView(new theme::Cloud({22,16,74,68},theme::soft,true));
+        frame->addView(new theme::Cloud({22,16,74,68},true));
         auto title=label({88,14,420,48},"CUMULUS",white);
         title->setFont(theme::font(28,true));
         auto subtitle=label({89,46,420,64},"G R A N U L A R   T E X T U R E   P R O C E S S O R",theme::soft);
@@ -400,7 +400,8 @@ public:
         frame->addView(new theme::Panel({22,304,878,496},"GRAIN","",mint));
         frame->addView(new theme::Panel({22,508,540,712},"ATMOSPHERE","",theme::lavender));
         frame->addView(new theme::Panel({552,508,878,712},"MEMORY","Return to a cloud you liked",gold));
-        frame->addView(new theme::Cloud({682,521,896,735},gold,false));
+        // Leave the bottom row clear for Cancel, Dismiss and Acknowledge.
+        frame->addView(new theme::Cloud({734,562,856,642},false));
         frame->addView(new theme::Panel({22,724,878,892},"MOTION","Lock to the beat, let grains wander",mint));
 
         axis=label({36,130,470,152},"",mint);
